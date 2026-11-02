@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Editor</title>
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
+<style>
+  :root {
+    --bg: #e9eaee; --bar: #ffffff; --text: #1d1f24; --muted: #6b7080;
+    --border: #d6d8de; --btn: #f3f4f6; --btn-hover: #e6e8ec;
+    --accent: #2f6fed; --accent-text: #fff; --page-shadow: 0 1px 4px rgba(0,0,0,.18);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c20; --bar: #26282e; --text: #ececef; --muted: #9a9eab;
+      --border: #383b43; --btn: #31343b; --btn-hover: #3c3f47;
+      --accent: #5b8cff; --accent-text: #fff; --page-shadow: 0 1px 6px rgba(0,0,0,.6);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 8px 12px; background: var(--bar); border-bottom: 1px solid var(--border);
+  }
+  .group { display: flex; align-items: center; gap: 4px; }
+  .sep { width: 1px; height: 24px; background: var(--border); margin: 0 6px; }
+  .spacer { flex: 1; }
+  button, select {
+    font: inherit; color: var(--text); background: var(--btn);
+    border: 1px solid var(--border); border-radius: 7px;
+    height: 32px; padding: 0 10px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: var(--btn-hover); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+  button.icon { width: 34px; padding: 0; font-size: 17px; }
+  #zoomLabel { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
+  #fileName { font-weight: 600; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #status { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #dirty { color: #d9822b; font-weight: 600; display: none; }
+  #viewer { flex: 1; overflow: auto; padding: 24px 16px; }
+  .page {
+    position: relative; margin: 0 auto 20px; background: #fff;
+    box-shadow: var(--page-shadow); outline: 3px solid transparent; outline-offset: 2px;
+  }
+  .page.current { outline-color: var(--accent); }
+  .page canvas { display: block; width: 100%; height: 100%; }
+  .empty {
+    height: 100%; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; color: var(--muted);
+  }
+  .empty button { height: 44px; padding: 0 22px; font-size: 16px; }
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: #1d1f24; color: #fff; padding: 10px 16px; border-radius: 8px;
+    opacity: 0; transition: .2s; pointer-events: none; font-weight: 500;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%); }
+  #toast.error { background: #c0392b; }
+  #print { display: none; }
+  @media print {
+    @page { margin: 0.25in; }
+    body { background: #fff; display: block; }
+    header, #viewer, #toast { display: none !important; }
+    #print { display: block; }
+    #print .sheet { height: 98vh; display: flex; align-items: center; justify-content: center; break-after: page; }
+    #print .sheet:last-child { break-after: auto; }
+    #print canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="group">
+    <button id="openBtn" title="Open another PDF">Open…</button>
+    <span id="fileName"></span><span id="dirty">● unsaved</span>
+  </div>
+  <div class="sep"></div>
+  <div class="group">
+    <button class="icon" id="rotL" title="Rotate left (Shift+R)">↺</button>
+    <button class="icon" id="rotR" title="Rotate right (R)">↻</button>
+    <select id="rotScope" title="What to rotate">
+      <option value="page">This page</option>
+      <option value="all">All pages</option>
+    </select>
+  </div>
+  <div class="sep"></div>
+  <div class="group">
+    <button class="icon" id="zoomOut" title="Zoom out (⌘−)">−</button>
+    <span id="zoomLabel">100%</span>
+    <button class="icon" id="zoomIn" title="Zoom in (⌘+)">+</button>
+    <button id="fitBtn" title="Fit to window width">Fit width</button>
+  </div>
+  <div class="spacer"></div>
+  <span id="status"></span>
+  <div class="group">
+    <button id="printBtn" title="Print (⌘P)">Print</button>
+    <button id="saveAsBtn" title="Save a copy under a new name (⇧⌘S)">Save As…</button>
+    <button id="saveBtn" class="primary" title="Save over the original file (⌘S)">Save</button>
+  </div>
+</header>
+<main id="viewer"></main>
+<div id="print"></div>
+<div id="toast"></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
+// The local server fills in TOKEN; the desktop window app (pdf_editor_app.py) leaves it as is.
+const DESKTOP = TOKEN === "__" + "TOKEN__";
+
+const CSS_PER_PT = 96 / 72;          // PDF points -> screen pixels at 100%
+const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+const $ = id => document.getElementById(id);
+const viewer = $("viewer");
+
+let bytes = null;    // original file bytes
+let pdf = null;      // pdf.js document
+let pages = [];      // pdf.js page objects
+let rot = [];        // extra rotation per page (degrees) not yet saved
+let zoom = 1;
+let current = 0;     // index of the current page
+let gen = 0;         // bumps on every re-layout so stale renders are dropped
+let observer = null;
+
+async function api(path, opts = {}) {
+  opts.headers = { ...(opts.headers || {}), "X-Token": TOKEN };
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { msg = (await r.json()).error || msg; } catch {}
+    throw new Error(msg);
+  }
+  return r;
+}
+
+const bytesToB64 = data => new Promise(resolve => {
+  const fr = new FileReader();
+  fr.onload = () => resolve(fr.result.split(",")[1]);
+  fr.readAsDataURL(new Blob([data]));
+});
+const b64ToBytes = async b64 =>
+  new Uint8Array(await (await fetch("data:application/pdf;base64," + b64)).arrayBuffer());
+
+function check(res) {
+  if (res && res.error) throw new Error(res.error);
+  return res;
+}
+
+// File access goes through the desktop app's Python bridge, or the local server in browser mode.
+const backend = DESKTOP ? {
+  info: () => window.pywebview.api.info(),
+  readFile: async () => b64ToBytes(await window.pywebview.api.read_file()),
+  open: () => window.pywebview.api.open_file(),
+  save: async (data, asNew) => check(await window.pywebview.api.save(await bytesToB64(data), asNew)),
+  setDirty: dirty => window.pywebview.api.set_dirty(dirty),
+} : {
+  info: async () => (await api("/api/info")).json(),
+  readFile: async () => new Uint8Array(await (await api("/api/file")).arrayBuffer()),
+  open: async () => (await api("/api/open", { method: "POST" })).json(),
+  save: async (data, asNew) => (await api(asNew ? "/api/saveas" : "/api/save",
+    { method: "POST", body: data, headers: { "Content-Type": "application/pdf" } })).json(),
+  setDirty: () => {},
+};
+
+function toast(msg, isError = false) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "show" + (isError ? " error" : "");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.className = ""), isError ? 5000 : 2200);
+}
+
+const isDirty = () => rot.some(r => r % 360 !== 0);
+function setDirty() {
+  $("dirty").style.display = isDirty() ? "inline" : "none";
+  if (window.pywebview || !DESKTOP) backend.setDirty(isDirty());
+}
+
+function setEnabled(on) {
+  for (const id of ["rotL", "rotR", "rotScope", "zoomOut", "zoomIn", "fitBtn", "printBtn", "saveAsBtn", "saveBtn"])
+    $(id).disabled = !on;
+}
+
+function showEmpty() {
+  pdf = null; pages = []; rot = [];
+  setEnabled(false);
+  $("fileName").textContent = "";
+  $("status").textContent = "";
+  setDirty();
+  viewer.innerHTML = "";
+  const box = document.createElement("div");
+  box.className = "empty";
+  box.innerHTML = '<div>No PDF open</div>';
+  const b = document.createElement("button");
+  b.className = "primary"; b.textContent = "Open a PDF…";
+  b.onclick = openFile;
+  box.appendChild(b);
+  viewer.appendChild(box);
+}
+
+async function load({ keepView = false } = {}) {
+  const info = await backend.info();
+  if (!info.path) return showEmpty();
+  bytes = await backend.readFile();
+  if (pdf) pdf.destroy();
+  pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+  pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, i) => pdf.getPage(i + 1)));
+  rot = new Array(pages.length).fill(0);
+  $("fileName").textContent = info.name;
+  $("fileName").title = info.path;
+  document.title = info.name + " — PDF Editor";
+  setEnabled(true);
+  setDirty();
+  if (!keepView) { current = 0; fitWidth(false); }
+  layout(!keepView);
+}
+
+function viewport(i, scale) {
+  return pages[i].getViewport({ scale, rotation: (pages[i].rotate + rot[i]) % 360 });
+}
+
+function layout(toTop = false) {
+  const g = ++gen;
+  const ratio = viewer.scrollHeight ? viewer.scrollTop / viewer.scrollHeight : 0;
+  if (observer) observer.disconnect();
+  viewer.innerHTML = "";
+  observer = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) renderPage(e.target, g);
+  }, { root: viewer, rootMargin: "600px 0px" });
+  pages.forEach((_, i) => {
+    const vp = viewport(i, zoom * CSS_PER_PT);
+    const div = document.createElement("div");
+    div.className = "page" + (i === current ? " current" : "");
+    div.dataset.index = i;
+    div.style.width = vp.width + "px";
+    div.style.height = vp.height + "px";
+    div.onclick = () => setCurrent(i);
+    viewer.appendChild(div);
+    observer.observe(div);
+  });
+  $("zoomLabel").textContent = Math.round(zoom * 100) + "%";
+  viewer.scrollTop = toTop ? 0 : ratio * viewer.scrollHeight;
+  updateStatus();
+}
+
+async function renderPage(div, g) {
+  if (div.dataset.gen == g) return;
+  div.dataset.gen = g;
+  const i = +div.dataset.index;
+  const dpr = window.devicePixelRatio || 1;
+  const vp = viewport(i, zoom * CSS_PER_PT * dpr);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.floor(vp.width);
+  canvas.height = Math.floor(vp.height);
+  await pages[i].render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+  if (g === gen) div.replaceChildren(canvas);
+}
+
+function setCurrent(i) {
+  current = i;
+  viewer.querySelectorAll(".page").forEach(p => p.classList.toggle("current", +p.dataset.index === i));
+  updateStatus();
+}
+
+function updateStatus() {
+  if (pages.length) $("status").textContent = `Page ${current + 1} of ${pages.length}`;
+}
+
+// Track which page is in view while scrolling.
+viewer.addEventListener("scroll", () => {
+  if (!pages.length) return;
+  const mid = viewer.scrollTop + viewer.clientHeight / 2;
+  for (const p of viewer.querySelectorAll(".page")) {
+    if (p.offsetTop + p.offsetHeight >= mid) {
+      if (+p.dataset.index !== current) setCurrent(+p.dataset.index);
+      break;
+    }
+  }
+});
+
+function rotate(delta) {
+  if (!pages.length) return;
+  const targets = $("rotScope").value === "all" ? pages.map((_, i) => i) : [current];
+  for (const i of targets) rot[i] = (rot[i] + delta + 360) % 360;
+  setDirty();
+  layout();
+  if ($("rotScope").value === "page") {
+    const el = viewer.querySelector(`.page[data-index="${current}"]`);
+    if (el) el.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function setZoom(z) {
+  zoom = Math.min(4, Math.max(0.25, z));
+  layout();
+}
+function zoomStep(dir) {
+  const next = dir > 0 ? ZOOMS.find(z => z > zoom + 0.001) : [...ZOOMS].reverse().find(z => z < zoom - 0.001);
+  if (next) setZoom(next);
+}
+function fitWidth(relayout = true) {
+  if (!pages.length) return;
+  const vp = viewport(current, CSS_PER_PT);
+  const avail = viewer.clientWidth > 200 ? viewer.clientWidth : window.innerWidth;
+  zoom = Math.min(4, Math.max(0.25, (avail - 48) / vp.width));
+  if (relayout) layout();
+}
+
+async function buildPdf() {
+  const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+  doc.getPages().forEach((p, i) => {
+    if (rot[i]) p.setRotation(PDFLib.degrees((p.getRotation().angle + rot[i]) % 360));
+  });
+  return doc.save();
+}
+
+async function save(asNew = false) {
+  if (!pages.length) return;
+  $("saveBtn").disabled = $("saveAsBtn").disabled = true;
+  try {
+    const out = await buildPdf();
+    const res = await backend.save(out, asNew);
+    if (res.cancelled) return;
+    await load({ keepView: true });
+    toast(asNew ? "Saved as " + res.name : "Saved — original file replaced");
+  } catch (e) {
+    toast("Save failed: " + e.message, true);
+  } finally {
+    $("saveBtn").disabled = $("saveAsBtn").disabled = !pages.length;
+  }
+}
+
+async function print() {
+  if (!pages.length) return;
+  toast("Preparing pages for printing…");
+  const area = $("print");
+  area.innerHTML = "";
+  const scale = 150 / 72;  // 150 dpi
+  for (let i = 0; i < pages.length; i++) {
+    const vp = viewport(i, scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(vp.width);
+    canvas.height = Math.floor(vp.height);
+    await pages[i].render({ canvasContext: canvas.getContext("2d"), viewport: vp, intent: "print" }).promise;
+    const sheet = document.createElement("div");
+    sheet.className = "sheet";
+    sheet.appendChild(canvas);
+    area.appendChild(sheet);
+  }
+  $("toast").className = "";
+  window.print();
+}
+
+async function openFile() {
+  if (isDirty() && !confirm("You have unsaved changes. Open another file anyway?")) return;
+  try {
+    const before = $("fileName").title;
+    const info = await backend.open();
+    if (info.path && info.path !== before) await load();
+    else if (info.path && isDirty()) await load();
+  } catch (e) {
+    toast("Couldn't open: " + e.message, true);
+  }
+}
+
+$("openBtn").onclick = openFile;
+$("rotL").onclick = () => rotate(-90);
+$("rotR").onclick = () => rotate(90);
+$("zoomIn").onclick = () => zoomStep(1);
+$("zoomOut").onclick = () => zoomStep(-1);
+$("fitBtn").onclick = () => fitWidth();
+$("printBtn").onclick = print;
+$("saveAsBtn").onclick = () => save(true);
+$("saveBtn").onclick = () => save();
+
+document.addEventListener("keydown", e => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); save(e.shiftKey); }
+  else if (mod && e.key === "p") { e.preventDefault(); print(); }
+  else if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); zoomStep(1); }
+  else if (mod && e.key === "-") { e.preventDefault(); zoomStep(-1); }
+  else if (mod && e.key === "0") { e.preventDefault(); setZoom(1); }
+  else if (!mod && e.key.toLowerCase() === "r" && e.target.tagName !== "SELECT") rotate(e.shiftKey ? -90 : 90);
+});
+
+window.addEventListener("beforeunload", e => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
+
+const start = () => load().catch(e => { showEmpty(); toast("Couldn't load: " + e.message, true); });
+
+if (DESKTOP) {
+  // The Python bridge is ready a moment after the page loads.
+  if (window.pywebview && window.pywebview.api) start();
+  else window.addEventListener("pywebviewready", start, { once: true });
+} else {
+  // Let the local server know this tab is still open; it quits once the tab is closed.
+  const ping = () => api("/api/ping", { method: "POST" }).catch(() => {});
+  setInterval(ping, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) ping(); });
+  window.addEventListener("pagehide", () => navigator.sendBeacon("/api/bye?token=" + encodeURIComponent(TOKEN)));
+  start();
+}
+</script>
+</body>
+</html>
