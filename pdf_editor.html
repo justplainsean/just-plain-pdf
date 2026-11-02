@@ -398,6 +398,8 @@ window.addEventListener("beforeunload", e => { if (isDirty()) { e.preventDefault
 const start = () => load().catch(e => { showEmpty(); toast("Couldn't load: " + e.message, true); });
 
 if (DESKTOP) {
+  // The app calls this after handing an empty window a file to show.
+  window.reloadFile = () => { if (window.pywebview && window.pywebview.api) start(); };
   // The Python bridge is ready a moment after the page loads.
   if (window.pywebview && window.pywebview.api) start();
   else window.addEventListener("pywebviewready", start, { once: true });

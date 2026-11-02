@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PDF Editor in its own window, no web browser. This is what the Windows .exe is built from.
+"""PDF Editor in its own window, no web browser. The Windows .exe and the Mac app are built from this.
 
 Usage:
     python pdf_editor_app.py [file.pdf]
@@ -10,6 +10,7 @@ Uses the same screen (pdf_editor.html) as the browser version, shown in a native
 import base64
 import os
 import sys
+import threading
 
 import webview
 
@@ -29,6 +30,7 @@ class Api:
     def __init__(self, path):
         self._path = path
         self._dirty = False
+        self._loaded = False
         self._window = None
 
     def info(self):
@@ -74,24 +76,75 @@ class Api:
         self._dirty = bool(dirty)
 
 
-def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("-")]
-    path = os.path.abspath(args[0]) if args and os.path.isfile(args[0]) else None
+apis = []  # one per open window
 
+
+def open_window(path=None):
     api = Api(path)
     window = webview.create_window(
         "PDF Editor", os.path.join(HERE, "pdf_editor.html"), js_api=api,
         width=1100, height=850, min_size=(640, 420))
     api._window = window
+    apis.append(api)
+    window.events.loaded += lambda: setattr(api, "_loaded", True)
+    window.events.closing += lambda: on_closing(api)
+    window.events.closed += lambda: apis.remove(api)
+    return api
 
-    def on_closing():
-        if api._dirty:
-            # Returning False keeps the window open.
-            return window.create_confirmation_dialog(
-                "Unsaved changes", "Close without saving your changes?")
+
+def on_closing(api):
+    """Ask before closing a window with unsaved changes. Returning False keeps it open."""
+    if not api._dirty:
         return True
 
-    window.events.closing += on_closing
+    # This runs on the window's UI thread, and a dialog shown from here would
+    # deadlock, so cancel the close and ask from another thread instead.
+    def ask():
+        if api._window.create_confirmation_dialog(
+                "Unsaved changes", "Close without saving your changes?"):
+            api._dirty = False
+            api._window.destroy()
+
+    threading.Thread(target=ask, daemon=True).start()
+    return False
+
+
+def open_paths(paths):
+    """Open PDFs handed over by the system: reuse an empty window, otherwise open a new one."""
+    for path in paths:
+        if any(a._path == path for a in apis):
+            continue
+        blank = next((a for a in apis if a._path is None and not a._dirty), None)
+        if blank:
+            blank._path = path
+            # If the page hasn't started yet, it picks up the new path by itself.
+            if blank._loaded:
+                blank._window.evaluate_js("window.reloadFile && reloadFile()")
+        else:
+            open_window(path)
+
+
+def install_mac_open_handler():
+    """On a Mac, Finder sends opened files to the running app instead of the command line."""
+    from webview.platforms.cocoa import BrowserView
+
+    class PDFEditorAppDelegate(BrowserView.AppDelegate):
+        def application_openFiles_(self, app, filenames):
+            paths = [str(f) for f in filenames]
+            # Opening windows waits on the UI thread, so don't do it from here.
+            threading.Thread(target=open_paths, args=(paths,), daemon=True).start()
+            app.replyToOpenOrPrint_(0)  # NSApplicationDelegateReplySuccess
+
+    BrowserView.AppDelegate = PDFEditorAppDelegate
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    path = os.path.abspath(args[0]) if args and os.path.isfile(args[0]) else None
+
+    if sys.platform == "darwin":
+        install_mac_open_handler()
+    open_window(path)
     # The built-in HTTP server lets the page load its bundled scripts and PDF worker.
     webview.start(http_server=True)
 

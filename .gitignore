@@ -1,6 +1,7 @@
 build/
 dist/
 *.spec
+!pdf_editor_mac.spec
 __pycache__/
 PDF Editor.app/
 .DS_Store
