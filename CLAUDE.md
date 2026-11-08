@@ -23,16 +23,17 @@ A simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), *
 
 ## Current status (2026-11-08)
 
-- **Mac — working and in daily use.** `/Applications/PDF Editor.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All). PDFs open in a native window in about 2 seconds. The app quits by itself about 10 seconds after the last window closes. The user confirmed it works.
-- **Windows — built, not yet tested.** `PDF Editor.exe` builds successfully on GitHub Actions ([first good run](https://github.com/justplainsean/pdf-editor/actions/runs/41380318691)). It hasn't been run on a real Windows PC yet.
-- **Repo:** private, `justplainsean/pdf-editor`. The user's working copy is in `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac.
+- **Mac — working and in daily use.** `/Applications/PDF Editor.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All). PDFs open in a native window in about 2 seconds. The user confirmed it works.
+- **Windows — tested from source on a real PC.** Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `PDF Editor.exe` builds on GitHub Actions for every push to `main`.
+- **Repo:** private, `justplainsean/pdf-editor`. The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
 
 ## What's left to do
 
-1. **Test the Windows `.exe` on a real PC:** open a PDF, rotate one page and all pages, zoom, print, Save, Save As, and close with unsaved changes.
-2. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → PDF Editor.exe → "Always".
-3. *Optional:* a Windows installer that registers the app as the default PDF handler.
-4. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
+1. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
+2. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
+3. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → PDF Editor.exe → "Always".
+4. *Optional:* a Windows installer that registers the app as the default PDF handler.
+5. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
 
 ## Decisions made
 
@@ -40,7 +41,6 @@ A simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), *
 - **pywebview native window instead of a browser tab.** The user didn't want PDFs opening in the browser. The browser version (`pdf_editor.py`) is kept as a fallback and for `write_pdf`.
 - **Bundle JS libraries in `vendor/`** instead of loading them from a CDN, so the app works offline.
 - **Save overwrites the original. Save As writes a copy and switches editing to the copy;** the original is left untouched.
-- **Auto-quit about 10 seconds after the last window closes** so the Mac app doesn't linger in the background.
 - **Build Windows on GitHub Actions** because the user has no Windows build machine. It builds a single `--onefile --windowed` exe.
 - **The `.exe` is unsigned for now.** A certificate costs money, and the SmartScreen warning can be bypassed with More info → Run anyway.
 - **Mac build files live outside OneDrive** so they don't sync.
@@ -49,4 +49,7 @@ A simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), *
 
 - After changing the user interface or the Python code, rebuild the Mac app (`build_mac_app.sh`) *and* push to `main` for a new Windows build.
 - The Windows workflow runs only on pushes to `main`. Pushes to other branches need a manual run (workflow_dispatch) or a merge into `main`.
+- Don't name a function in `pdf_editor.html` after a built-in browser global (`print`, `open`, `close`, `find`…). A top-level function replaces `window.<name>`; that's what caused the Print loop.
+- The repo, `.git` included, syncs through OneDrive between the Mac and the PC. Don't run git on both machines at the same time; let OneDrive finish syncing first.
+- On Windows, git shows `Open PDF Editor.command`, `build_mac_app.sh` and `pdf_editor.py` as modified because Windows drops the executable flag. Don't commit that. `git config core.fileMode false` on the PC hides it.
 - Keep this file updated with status changes and any new decisions.
