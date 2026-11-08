@@ -25,7 +25,7 @@
 
 - **Mac — working and in daily use.** `/Applications/Just Plain PDF.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All). PDFs open in a native window in about 2 seconds. The user confirmed it works.
 - **Windows — tested from source on a real PC.** Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `Just Plain PDF.exe` builds on GitHub Actions for every push to `main`.
-- **Repo:** private, `justplainsean/pdf-editor`. The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
+- **Repo:** private, `justplainsean/just-plain-pdf` (renamed from `pdf-editor`; GitHub redirects the old name). The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
 
 ## What's left to do
 
@@ -44,7 +44,7 @@
 - **Build Windows on GitHub Actions** because the user has no Windows build machine. It builds a single `--onefile --windowed` exe.
 - **The `.exe` is unsigned for now.** A certificate costs money, and the SmartScreen warning can be bypassed with More info → Run anyway.
 - **Mac build files live outside OneDrive** so they don't sync.
-- **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo (`pdf-editor`), the OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
+- **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo was renamed too, to `just-plain-pdf`. The OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
 
 ## Notes for future work
 
