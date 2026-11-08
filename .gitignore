@@ -3,5 +3,5 @@ dist/
 *.spec
 !pdf_editor_mac.spec
 __pycache__/
-PDF Editor.app/
+Just Plain PDF.app/
 .DS_Store

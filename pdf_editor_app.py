@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PDF Editor in its own window, no web browser. The Windows .exe and the Mac app are built from this.
+"""Just Plain PDF in its own window, no web browser. The Windows .exe and the Mac app are built from this.
 
 Usage:
     python pdf_editor_app.py [file.pdf]
@@ -40,7 +40,7 @@ class Api:
     def read_file(self):
         with open(self._path, "rb") as f:
             data = f.read()
-        self._window.set_title(f"{os.path.basename(self._path)} — PDF Editor")
+        self._window.set_title(f"{os.path.basename(self._path)} — Just Plain PDF")
         return base64.b64encode(data).decode()
 
     def open_file(self):
@@ -82,7 +82,7 @@ apis = []  # one per open window
 def open_window(path=None):
     api = Api(path)
     window = webview.create_window(
-        "PDF Editor", os.path.join(HERE, "pdf_editor.html"), js_api=api,
+        "Just Plain PDF", os.path.join(HERE, "pdf_editor.html"), js_api=api,
         width=1100, height=850, min_size=(640, 420))
     api._window = window
     apis.append(api)

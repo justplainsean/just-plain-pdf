@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simple PDF editor: rotate, magnify, print, and save over the original.
+"""Just Plain PDF, browser version: a simple PDF editor to rotate, magnify, print, and save over the original.
 
 Usage:
     python3 pdf_editor.py [file.pdf] [--no-browser]
@@ -192,7 +192,7 @@ def main():
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     url = f"http://127.0.0.1:{server.server_port}/"
-    print(f"PDF Editor running at {url}")
+    print(f"Just Plain PDF running at {url}")
     print("Keep this window open while you work. It closes when you close the editor tab.")
     if "--no-browser" not in sys.argv:
         webbrowser.open(url)
@@ -201,7 +201,7 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         pass
-    print("\nPDF Editor closed.")
+    print("\nJust Plain PDF closed.")
 
 
 if __name__ == "__main__":

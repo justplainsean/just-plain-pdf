@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PDF Editor</title>
+<title>Just Plain PDF</title>
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <style>
@@ -218,7 +218,7 @@ async function load({ keepView = false } = {}) {
   rot = new Array(pages.length).fill(0);
   $("fileName").textContent = info.name;
   $("fileName").title = info.path;
-  document.title = info.name + " — PDF Editor";
+  document.title = info.name + " — Just Plain PDF";
   setEnabled(true);
   setDirty();
   if (!keepView) { current = 0; fitWidth(false); }
