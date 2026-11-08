@@ -340,7 +340,8 @@ async function save(asNew = false) {
   }
 }
 
-async function print() {
+// Not named print(): that would replace window.print, and the call below would loop forever.
+async function printPdf() {
   if (!pages.length) return;
   toast("Preparing pages for printing…");
   const area = $("print");
@@ -379,14 +380,14 @@ $("rotR").onclick = () => rotate(90);
 $("zoomIn").onclick = () => zoomStep(1);
 $("zoomOut").onclick = () => zoomStep(-1);
 $("fitBtn").onclick = () => fitWidth();
-$("printBtn").onclick = print;
+$("printBtn").onclick = printPdf;
 $("saveAsBtn").onclick = () => save(true);
 $("saveBtn").onclick = () => save();
 
 document.addEventListener("keydown", e => {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); save(e.shiftKey); }
-  else if (mod && e.key === "p") { e.preventDefault(); print(); }
+  else if (mod && e.key === "p") { e.preventDefault(); printPdf(); }
   else if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); zoomStep(1); }
   else if (mod && e.key === "-") { e.preventDefault(); zoomStep(-1); }
   else if (mod && e.key === "0") { e.preventDefault(); setZoom(1); }
