@@ -1,6 +1,6 @@
-# PDF Editor
+# Just Plain PDF
 
-A simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), **zoom**, **print**, **Save** (overwrite the original) and **Save As…** (write a copy, then keep editing the copy). The goal is for it to be the default PDF reader on both platforms.
+**Just Plain PDF** (called "PDF Editor" until November 2026) is a simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), **zoom**, **print**, **Save** (overwrite the original) and **Save As…** (write a copy, then keep editing the copy). The goal is for it to be the default PDF reader on both platforms.
 
 ## How it's built
 
@@ -10,28 +10,28 @@ A simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), *
 | `vendor/` | Bundled copies of `pdf.min.js`, `pdf.worker.min.js` and `pdf-lib.min.js`, so the app works offline. |
 | `pdf_editor_app.py` | **Main app.** Shows `pdf_editor.html` in a native window using pywebview. Handles opening files, Save, Save As (native file dialogs) and the unsaved-changes prompt on close. Both the Mac app and the Windows `.exe` are built from this. |
 | `pdf_editor.py` | The original browser version: a small local web server that opens the editor in a browser tab and quits once the tab is closed. `pdf_editor_app.py` imports `write_pdf` from it. It needs no extra Python packages. |
-| `Open PDF Editor.command` | Double-click launcher for the browser version (Mac). |
-| `pdf_editor_mac.spec` | PyInstaller spec for `PDF Editor.app` (registers it as a PDF handler). |
+| `Open Just Plain PDF.command` | Double-click launcher for the browser version (Mac). |
+| `pdf_editor_mac.spec` | PyInstaller spec for `Just Plain PDF.app` (registers it as a PDF handler). |
 | `build_mac_app.sh` | Builds the Mac app and installs it in `/Applications`. Build files go in `~/Library/Caches/pdf-editor-build` so they stay out of OneDrive. |
-| `.github/workflows/build-windows.yml` | GitHub Actions build of `PDF Editor.exe` (one file, no console window). |
+| `.github/workflows/build-windows.yml` | GitHub Actions build of `Just Plain PDF.exe` (one file, no console window). |
 | `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`. |
 
 ### Building
 - **Mac:** run `./build_mac_app.sh` on the Mac again after any change to `pdf_editor_app.py`, `pdf_editor.py` or `pdf_editor.html`.
-- **Windows:** push to `main` (or run the workflow manually from the Actions tab). Download `PDF-Editor-Windows` from the run's Artifacts. The build takes about a minute.
+- **Windows:** push to `main` (or run the workflow manually from the Actions tab). Download `Just-Plain-PDF-Windows` from the run's Artifacts. The build takes about a minute.
 - **Run from source:** `pip install -r requirements.txt` then `python pdf_editor_app.py file.pdf`.
 
 ## Current status (2026-11-08)
 
-- **Mac — working and in daily use.** `/Applications/PDF Editor.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All). PDFs open in a native window in about 2 seconds. The user confirmed it works.
-- **Windows — tested from source on a real PC.** Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `PDF Editor.exe` builds on GitHub Actions for every push to `main`.
+- **Mac — working and in daily use.** `/Applications/Just Plain PDF.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All). PDFs open in a native window in about 2 seconds. The user confirmed it works.
+- **Windows — tested from source on a real PC.** Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `Just Plain PDF.exe` builds on GitHub Actions for every push to `main`.
 - **Repo:** private, `justplainsean/pdf-editor`. The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
 
 ## What's left to do
 
 1. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
 2. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
-3. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → PDF Editor.exe → "Always".
+3. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → Just Plain PDF.exe → "Always".
 4. *Optional:* a Windows installer that registers the app as the default PDF handler.
 5. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
 
@@ -44,6 +44,7 @@ A simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), *
 - **Build Windows on GitHub Actions** because the user has no Windows build machine. It builds a single `--onefile --windowed` exe.
 - **The `.exe` is unsigned for now.** A certificate costs money, and the SmartScreen warning can be bypassed with More info → Run anyway.
 - **Mac build files live outside OneDrive** so they don't sync.
+- **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo (`pdf-editor`), the OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
 
 ## Notes for future work
 
@@ -51,5 +52,5 @@ A simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), *
 - The Windows workflow runs only on pushes to `main`. Pushes to other branches need a manual run (workflow_dispatch) or a merge into `main`.
 - Don't name a function in `pdf_editor.html` after a built-in browser global (`print`, `open`, `close`, `find`…). A top-level function replaces `window.<name>`; that's what caused the Print loop.
 - The repo, `.git` included, syncs through OneDrive between the Mac and the PC. Don't run git on both machines at the same time; let OneDrive finish syncing first.
-- On Windows, git shows `Open PDF Editor.command`, `build_mac_app.sh` and `pdf_editor.py` as modified because Windows drops the executable flag. Don't commit that. `git config core.fileMode false` on the PC hides it.
+- On Windows, git shows `Open Just Plain PDF.command`, `build_mac_app.sh` and `pdf_editor.py` as modified because Windows drops the executable flag. Don't commit that. `git config core.fileMode false` on the PC hides it.
 - Keep this file updated with status changes and any new decisions.

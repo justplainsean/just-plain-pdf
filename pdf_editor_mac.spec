@@ -5,16 +5,16 @@ a = Analysis(
     datas=[("pdf_editor.html", "."), ("vendor", "vendor")],
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="PDF Editor", console=False)
-coll = COLLECT(exe, a.binaries, a.datas, name="PDF Editor")
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Just Plain PDF", console=False)
+coll = COLLECT(exe, a.binaries, a.datas, name="Just Plain PDF")
 app = BUNDLE(
     coll,
-    name="PDF Editor.app",
-    # Same ID as before, so macOS keeps it as your default PDF app.
+    name="Just Plain PDF.app",
+    # Same ID as before (from when the app was called PDF Editor), so macOS keeps it as your default PDF app.
     bundle_identifier="com.justplainsean.pdfeditor",
     info_plist={
-        "CFBundleName": "PDF Editor",
-        "CFBundleDisplayName": "PDF Editor",
+        "CFBundleName": "Just Plain PDF",
+        "CFBundleDisplayName": "Just Plain PDF",
         "NSHighResolutionCapable": True,
         # Tells macOS this app opens PDFs, so it shows up under "Open With".
         "CFBundleDocumentTypes": [{
