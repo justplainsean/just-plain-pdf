@@ -15,10 +15,12 @@ import threading
 import webview
 
 from pdf_editor import write_pdf
+from version import __version__
 
 # When packaged into an .exe, the bundled files are unpacked to a temp folder.
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 PDF_TYPES = ("PDF files (*.pdf)",)
+APP_TITLE = f"Just Plain PDF {__version__}"
 
 
 class Api:
@@ -40,7 +42,7 @@ class Api:
     def read_file(self):
         with open(self._path, "rb") as f:
             data = f.read()
-        self._window.set_title(f"{os.path.basename(self._path)} — Just Plain PDF")
+        self._window.set_title(f"{os.path.basename(self._path)} — {APP_TITLE}")
         return base64.b64encode(data).decode()
 
     def open_file(self):
@@ -82,7 +84,7 @@ apis = []  # one per open window
 def open_window(path=None):
     api = Api(path)
     window = webview.create_window(
-        "Just Plain PDF", os.path.join(HERE, "pdf_editor.html"), js_api=api,
+        APP_TITLE, os.path.join(HERE, "pdf_editor.html"), js_api=api,
         width=1100, height=850, min_size=(640, 420))
     api._window = window
     apis.append(api)
