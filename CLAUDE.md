@@ -61,6 +61,7 @@
 
 - After changing the user interface or the Python code, rebuild the Mac app (`build_mac_app.sh`) *and* push to `main` for a new Windows build.
 - The Windows workflow runs only on pushes to `main`. Pushes to other branches need a manual run (workflow_dispatch) or a merge into `main`.
+- **Rendering sharpness:** each page box is a whole number of CSS pixels and its canvas is exactly box × `devicePixelRatio`, drawn with a pdf.js `transform`; any mismatch makes the browser resample and blur the page. Printing rasterizes at `PRINT_DPI` (300) into PNG images.
 - Don't name a function in `pdf_editor.html` after a built-in browser global (`print`, `open`, `close`, `find`…). A top-level function replaces `window.<name>`; that's what caused the Print loop.
 - The repo, `.git` included, syncs through OneDrive between the Mac and the PC. Don't run git on both machines at the same time; let OneDrive finish syncing first.
 - On Windows, git shows `Open Just Plain PDF.command`, `build_mac_app.sh` and `pdf_editor.py` as modified because Windows drops the executable flag. Don't commit that. `git config core.fileMode false` on the PC hides it.

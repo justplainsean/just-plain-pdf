@@ -15,3 +15,6 @@ First numbered version, for Mac and Windows.
 - Asks before closing a window with unsaved changes.
 - Works offline.
 - Fixed: Print got stuck in an endless loop.
+- Sharper pages on screen: pages are drawn at the exact size they're shown, so they're no longer slightly blurred (most noticeable on Windows with display scaling at 125% or 150%).
+- Pages are redrawn sharply when the window moves between a Retina screen and an external monitor.
+- Sharper printing: pages are printed at 300 dpi instead of 150 dpi.
