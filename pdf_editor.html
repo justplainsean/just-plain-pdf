@@ -74,7 +74,7 @@
     #print { display: block; }
     #print .sheet { height: 98vh; display: flex; align-items: center; justify-content: center; break-after: page; }
     #print .sheet:last-child { break-after: auto; }
-    #print canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+    #print img { max-width: 100%; max-height: 100%; width: auto; height: auto; }
   }
 </style>
 </head>
@@ -119,6 +119,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 const DESKTOP = TOKEN === "__" + "TOKEN__";
 
 const CSS_PER_PT = 96 / 72;          // PDF points -> screen pixels at 100%
+const PRINT_DPI = 300;               // print resolution (most printers print at 300 dpi or more)
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 const $ = id => document.getElementById(id);
 const viewer = $("viewer");
@@ -229,6 +230,26 @@ function viewport(i, scale) {
   return pages[i].getViewport({ scale, rotation: (pages[i].rotate + rot[i]) % 360 });
 }
 
+// A page's on-screen size in whole CSS pixels. Whole numbers let the drawing
+// fill its box exactly, so the browser doesn't resample (and soften) it.
+function pageSize(i) {
+  const vp = viewport(i, zoom * CSS_PER_PT);
+  return { width: Math.round(vp.width), height: Math.round(vp.height) };
+}
+
+// Draws page i onto a new canvas of exactly width x height pixels.
+async function drawPage(i, width, height, intent = "display") {
+  const vp = viewport(i, 1);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  await pages[i].render({
+    canvasContext: canvas.getContext("2d"), viewport: vp, intent,
+    transform: [width / vp.width, 0, 0, height / vp.height, 0, 0],
+  }).promise;
+  return canvas;
+}
+
 function layout(toTop = false) {
   const g = ++gen;
   const ratio = viewer.scrollHeight ? viewer.scrollTop / viewer.scrollHeight : 0;
@@ -238,12 +259,12 @@ function layout(toTop = false) {
     for (const e of entries) if (e.isIntersecting) renderPage(e.target, g);
   }, { root: viewer, rootMargin: "600px 0px" });
   pages.forEach((_, i) => {
-    const vp = viewport(i, zoom * CSS_PER_PT);
+    const size = pageSize(i);
     const div = document.createElement("div");
     div.className = "page" + (i === current ? " current" : "");
     div.dataset.index = i;
-    div.style.width = vp.width + "px";
-    div.style.height = vp.height + "px";
+    div.style.width = size.width + "px";
+    div.style.height = size.height + "px";
     div.onclick = () => setCurrent(i);
     viewer.appendChild(div);
     observer.observe(div);
@@ -257,14 +278,22 @@ async function renderPage(div, g) {
   if (div.dataset.gen == g) return;
   div.dataset.gen = g;
   const i = +div.dataset.index;
+  // Draw at the screen's real pixel density (2x on Retina) so text stays sharp.
   const dpr = window.devicePixelRatio || 1;
-  const vp = viewport(i, zoom * CSS_PER_PT * dpr);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.floor(vp.width);
-  canvas.height = Math.floor(vp.height);
-  await pages[i].render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+  const size = pageSize(i);
+  const canvas = await drawPage(i, Math.round(size.width * dpr), Math.round(size.height * dpr));
   if (g === gen) div.replaceChildren(canvas);
 }
+
+// Redraw when the pixel density changes, e.g. the window moves between a
+// Retina screen and an external monitor, or Windows display scaling changes.
+function watchPixelDensity() {
+  matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
+    if (pages.length) layout();
+    watchPixelDensity();
+  }, { once: true });
+}
+watchPixelDensity();
 
 function setCurrent(i) {
   current = i;
@@ -345,22 +374,30 @@ async function printPdf() {
   if (!pages.length) return;
   toast("Preparing pages for printing…");
   const area = $("print");
+  // Free the previous print's images. (Not on "afterprint": some webviews fire
+  // that before the printer has read the page.)
+  for (const img of area.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   area.innerHTML = "";
-  const scale = 150 / 72;  // 150 dpi
+  const scale = PRINT_DPI / 72;
   for (let i = 0; i < pages.length; i++) {
     const vp = viewport(i, scale);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.floor(vp.width);
-    canvas.height = Math.floor(vp.height);
-    await pages[i].render({ canvasContext: canvas.getContext("2d"), viewport: vp, intent: "print" }).promise;
+    const canvas = await drawPage(i, Math.round(vp.width), Math.round(vp.height), "print");
+    // Keep each page as a compressed image and free the canvas, so long
+    // documents don't run out of memory at print resolution.
+    const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+    canvas.width = canvas.height = 0;
+    const img = new Image();
+    img.src = URL.createObjectURL(blob);
+    await img.decode();
     const sheet = document.createElement("div");
     sheet.className = "sheet";
-    sheet.appendChild(canvas);
+    sheet.appendChild(img);
     area.appendChild(sheet);
   }
   $("toast").className = "";
   window.print();
 }
+
 
 async function openFile() {
   if (isDirty() && !confirm("You have unsaved changes. Open another file anyway?")) return;

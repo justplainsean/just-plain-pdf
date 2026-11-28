@@ -13,13 +13,23 @@
 | `Open Just Plain PDF.command` | Double-click launcher for the browser version (Mac). |
 | `pdf_editor_mac.spec` | PyInstaller spec for `Just Plain PDF.app` (registers it as a PDF handler). |
 | `build_mac_app.sh` | Builds the Mac app and installs it in `/Applications`. Build files go in `~/Library/Caches/pdf-editor-build` so they stay out of OneDrive. |
-| `.github/workflows/build-windows.yml` | GitHub Actions build of `Just Plain PDF.exe` (one file, no console window). |
+| `.github/workflows/build-windows.yml` | GitHub Actions build of `Just Plain PDF.exe` (one file, no console window). On a `v*` tag it also publishes a GitHub Release. |
+| `version.py` | The version number (currently **0.9.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
+| `CHANGELOG.md` | Plain-English list of what changed in each version. |
+| `release_notes.py` | Pulls one version's section out of `CHANGELOG.md` for the release notes. |
 | `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`. |
 
 ### Building
 - **Mac:** run `./build_mac_app.sh` on the Mac again after any change to `pdf_editor_app.py`, `pdf_editor.py` or `pdf_editor.html`.
-- **Windows:** push to `main` (or run the workflow manually from the Actions tab). Download `Just-Plain-PDF-Windows` from the run's Artifacts. The build takes about a minute.
+- **Windows:** push to `main` (or run the workflow manually from the Actions tab). Download `Just-Plain-PDF-<version>-Windows` from the run's Artifacts. The build takes about a minute.
 - **Run from source:** `pip install -r requirements.txt` then `python pdf_editor_app.py file.pdf`.
+
+## Versioning
+
+- The version lives in `version.py` and uses three numbers. A bug fix goes 0.9.0 → 0.9.1, a new feature 0.9.0 → 0.10.0, and a big overhaul goes to the next major number (e.g. 1.0.0).
+- **Only publish when the user says so.** Between releases, add each change to `CHANGELOG.md` under the current version's section, marked *not yet published*. After a version has been published, the first new change bumps `version.py` and starts a new *not yet published* section.
+- **To publish** (only on the user's say-so): make sure everything is merged into `main`. Replace "not yet published" in the CHANGELOG heading with the date, commit, then tag `main` with `v<version>` (e.g. `git tag v0.9.0 && git push origin v0.9.0`). The workflow checks that the tag matches `version.py`, builds the `.exe`, and creates a GitHub Release named "Just Plain PDF <version>". The `.exe` and that version's changelog notes are attached to the release.
+- The Mac app isn't attached to releases. It's built on the Mac with `build_mac_app.sh`, and Finder's Get Info shows its version.
 
 ## Current status (2026-11-08)
 
@@ -45,12 +55,14 @@
 - **The `.exe` is unsigned for now.** A certificate costs money, and the SmartScreen warning can be bypassed with More info → Run anyway.
 - **Mac build files live outside OneDrive** so they don't sync.
 - **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo was renamed too, to `just-plain-pdf`. The OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
+- **Versioning (2026-11-25):** Mac and Windows share one version number, starting at **0.9.0** (1.0.0 once Windows is fully tested). Releases are published **only when the user says so**, not on every change.
 
 ## Notes for future work
 
 - After changing the user interface or the Python code, rebuild the Mac app (`build_mac_app.sh`) *and* push to `main` for a new Windows build.
 - The Windows workflow runs only on pushes to `main`. Pushes to other branches need a manual run (workflow_dispatch) or a merge into `main`.
+- **Rendering sharpness:** each page box is a whole number of CSS pixels and its canvas is exactly box × `devicePixelRatio`, drawn with a pdf.js `transform`; any mismatch makes the browser resample and blur the page. Printing rasterizes at `PRINT_DPI` (300) into PNG images.
 - Don't name a function in `pdf_editor.html` after a built-in browser global (`print`, `open`, `close`, `find`…). A top-level function replaces `window.<name>`; that's what caused the Print loop.
 - The repo, `.git` included, syncs through OneDrive between the Mac and the PC. Don't run git on both machines at the same time; let OneDrive finish syncing first.
 - On Windows, git shows `Open Just Plain PDF.command`, `build_mac_app.sh` and `pdf_editor.py` as modified because Windows drops the executable flag. Don't commit that. `git config core.fileMode false` on the PC hides it.
-- Keep this file updated with status changes and any new decisions.
+- Keep `CHANGELOG.md` and this file updated with changes, status and any new decisions.
