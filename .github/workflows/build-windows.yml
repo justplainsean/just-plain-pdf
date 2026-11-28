@@ -1,9 +1,12 @@
 # Builds "Just Plain PDF.exe" on a Windows machine whenever main is pushed.
 # Download it from the run's page on GitHub, under Artifacts.
 #
-# Publishing a version: pushing a tag like v0.9.0 (it must match version.py)
-# also creates a GitHub Release with the .exe attached and the notes for that
-# version from CHANGELOG.md. Only tag when the user says to publish.
+# Publishing a version (only when the user says to publish), either way:
+#  - Actions tab -> "Build Windows app" -> Run workflow on main, tick "Publish".
+#    This creates the tag (v + version.py) and the release itself.
+#  - Or push a tag like v0.9.0 (it must match version.py).
+# Both create a GitHub Release with the .exe attached and the notes for that
+# version from CHANGELOG.md.
 name: Build Windows app
 
 on:
@@ -11,6 +14,11 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub Release for the version in version.py"
+        type: boolean
+        default: false
 
 permissions:
   contents: write  # needed to create releases
@@ -57,7 +65,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish the GitHub Release
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,5 +74,10 @@ jobs:
         run: |
           python release_notes.py "$VERSION" > notes.md
           cp "dist/Just Plain PDF.exe" "Just-Plain-PDF-$VERSION-Windows.exe"
+          if [[ "$GITHUB_REF_TYPE" != "tag" && "$GITHUB_REF_NAME" != "main" ]]; then
+            echo "::error::Publish from main only"
+            exit 1
+          fi
+          # --target creates the tag on this commit if it doesn't exist yet.
           gh release create "v$VERSION" "Just-Plain-PDF-$VERSION-Windows.exe" \
-            --title "Just Plain PDF $VERSION" --notes-file notes.md
+            --target "$GITHUB_SHA" --title "Just Plain PDF $VERSION" --notes-file notes.md
