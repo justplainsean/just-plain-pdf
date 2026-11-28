@@ -3,7 +3,7 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
-## 0.9.0 — not yet published
+## 0.9.0 — 2026-11-28
 
 First numbered version, for Mac and Windows.
 
