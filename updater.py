@@ -80,6 +80,24 @@ def _asset_suffixes():
     return []
 
 
+def _can_write(folder):
+    """True if a file can actually be created in folder.
+
+    os.access() isn't enough on Windows: it ignores folder permissions, so it
+    says yes for admin-only folders like Program Files.
+    """
+    try:
+        fd, probe = tempfile.mkstemp(dir=folder, prefix=".jpp-write-test-")
+    except OSError:
+        return False
+    os.close(fd)
+    try:
+        os.unlink(probe)
+    except OSError:
+        pass
+    return True
+
+
 def _install_target():
     """What gets replaced: the .exe on Windows, the .app on a Mac. None if it can't be."""
     if not FROZEN:
@@ -93,14 +111,15 @@ def _install_target():
             return None
     else:
         return None
-    return target if os.access(target.parent, os.W_OK) else None
+    return target if _can_write(target.parent) else None
 
 
 def check(current_version, timeout=10):
     """Returns what the latest release offers compared with current_version.
 
     {"available": bool, "version": "0.10.0", "notes": "...", "page": url,
-     "can_install": bool, "download_url": url or None}
+     "can_install": bool, "download_url": url or None,
+     "blocked_folder": folder path if the app could update but its folder is read-only, else None}
     Raises on network or GitHub errors.
     """
     with _open(LATEST_API, timeout) as resp:
@@ -117,7 +136,17 @@ def check(current_version, timeout=10):
         "page": release.get("html_url") or RELEASES_PAGE,
         "download_url": download_url,
         "can_install": bool(download_url and _install_target()),
+        "blocked_folder": _blocked_folder() if download_url else None,
     }
+
+
+def _blocked_folder():
+    """The app's folder, when it's a packaged app that can't update only because it can't write there."""
+    if not FROZEN or _install_target():
+        return None
+    exe = Path(sys.executable).resolve()
+    folder = exe.parent if sys.platform == "win32" else exe.parents[3]
+    return str(folder)
 
 
 def _download(url, dest, timeout=60):
