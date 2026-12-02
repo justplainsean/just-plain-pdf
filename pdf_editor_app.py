@@ -11,8 +11,11 @@ import base64
 import os
 import sys
 import threading
+import webbrowser
 
 import webview
+
+import updater
 
 from pdf_editor import write_pdf
 from version import __version__
@@ -76,6 +79,57 @@ class Api:
 
     def set_dirty(self, dirty):
         self._dirty = bool(dirty)
+
+    # --- Updates -----------------------------------------------------------
+
+    def check_update(self, manual=False):
+        """Asks GitHub whether there's a newer version.
+
+        The automatic check at startup is done once per run and shared by all
+        windows, and stays quiet after "Later". Clicking "Check for updates"
+        (manual=True) always asks GitHub again.
+        """
+        with update_lock:
+            if manual or update_state["result"] is None:
+                try:
+                    update_state["result"] = updater.check(__version__)
+                except Exception as e:
+                    return {"error": f"Couldn't check for updates ({e})."}
+            result = dict(update_state["result"], current=__version__)
+            if not manual and update_state["dismissed"]:
+                result["available"] = False
+            return result
+
+    def dismiss_update(self):
+        update_state["dismissed"] = True
+
+    def install_update(self):
+        info = update_state["result"]
+        if not (info and info.get("available")):
+            return {"error": "There's no update to install."}
+        if any(a._dirty for a in apis):
+            return {"error": "Save or undo your changes first, then click Update again."}
+        try:
+            updater.install(info, reopen=[a._path for a in apis])
+        except Exception as e:
+            return {"error": f"Couldn't install the update ({e})."}
+        # Quit so the new version can take over. Give the page a moment to get this reply first.
+        threading.Timer(0.5, quit_app).start()
+        return {"ok": True}
+
+    def open_update_page(self):
+        info = update_state["result"] or {}
+        webbrowser.open(info.get("page") or updater.RELEASES_PAGE)
+
+
+update_state = {"result": None, "dismissed": False}
+update_lock = threading.Lock()
+
+
+def quit_app():
+    for api in list(apis):
+        api._dirty = False
+        api._window.destroy()
 
 
 apis = []  # one per open window
@@ -144,6 +198,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     path = os.path.abspath(args[0]) if args and os.path.isfile(args[0]) else None
 
+    updater.remove_leftovers()
     if sys.platform == "darwin":
         install_mac_open_handler()
     open_window(path)

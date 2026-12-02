@@ -13,11 +13,12 @@
 | `Open Just Plain PDF.command` | Double-click launcher for the browser version (Mac). |
 | `pdf_editor_mac.spec` | PyInstaller spec for `Just Plain PDF.app` (registers it as a PDF handler). |
 | `build_mac_app.sh` | Builds the Mac app and installs it in `/Applications`. Build files go in `~/Library/Caches/pdf-editor-build` so they stay out of OneDrive. |
-| `.github/workflows/build-windows.yml` | GitHub Actions build of `Just Plain PDF.exe` (one file, no console window). On a `v*` tag it also publishes a GitHub Release. |
-| `version.py` | The version number (currently **0.9.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
+| `.github/workflows/build-windows.yml` | "Build apps" workflow: builds `Just Plain PDF.exe` (one file, no console window) and the Mac app (Apple Silicon, zipped). On a `v*` tag, or a manual run with **Publish** ticked, it publishes a GitHub Release with both attached. |
+| `updater.py` | In-app updater: checks the latest GitHub Release, downloads this platform's file and swaps it in (see Updates below). |
+| `version.py` | The version number (currently **0.10.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
 | `CHANGELOG.md` | Plain-English list of what changed in each version. |
 | `release_notes.py` | Pulls one version's section out of `CHANGELOG.md` for the release notes. |
-| `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`. |
+| `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`, `certifi` (HTTPS certificates for the updater in the packaged app). |
 
 ### Building
 - **Mac:** run `./build_mac_app.sh` on the Mac again after any change to `pdf_editor_app.py`, `pdf_editor.py` or `pdf_editor.html`.
@@ -28,22 +29,32 @@
 
 - The version lives in `version.py` and uses three numbers. A bug fix goes 0.9.0 → 0.9.1, a new feature 0.9.0 → 0.10.0, and a big overhaul goes to the next major number (e.g. 1.0.0).
 - **Only publish when the user says so.** Between releases, add each change to `CHANGELOG.md` under the current version's section, marked *not yet published*. After a version has been published, the first new change bumps `version.py` and starts a new *not yet published* section.
-- **To publish** (only on the user's say-so): make sure everything is merged into `main`. Replace "not yet published" in the CHANGELOG heading with the date, commit, then tag `main` with `v<version>` (e.g. `git tag v0.9.0 && git push origin v0.9.0`). The workflow checks that the tag matches `version.py`, builds the `.exe`, and creates a GitHub Release named "Just Plain PDF <version>". The `.exe` and that version's changelog notes are attached to the release.
-- The Mac app isn't attached to releases. It's built on the Mac with `build_mac_app.sh`, and Finder's Get Info shows its version.
+- **To publish** (only on the user's say-so): make sure everything is merged into `main`. Replace "not yet published" in the CHANGELOG heading with the date, commit, then publish one of two ways. Either run the "Build apps" workflow on `main` with **Publish** ticked (from the Actions tab, or via the GitHub `actions_run_trigger` tool with input `publish: true`; this is the only way from a cloud session, which can't push tags), or tag `main` with `v<version>` (`git tag v0.9.0 origin/main && git push origin v0.9.0`). The workflow checks that the tag matches `version.py`, builds both apps, and creates a GitHub Release named "Just Plain PDF <version>" with `Just-Plain-PDF-<version>-Windows.exe`, `Just-Plain-PDF-<version>-Mac.zip` and that version's changelog notes.
+- 0.9.0 was published on 2026-11-28 (Windows `.exe` only).
+
+## Updates
+
+- The app checks `https://api.github.com/repos/justplainsean/just-plain-pdf/releases/latest` 1.5 s after a window opens (once per run, shared by all windows), and again when the ⤓ button is clicked. If the release is newer than `version.py`, a bar offers **What's new / Later / Update**. "Later" hides it until the next launch.
+- **This needs the repo to be public.** GitHub hides a private repo's releases from anyone not signed in, so the check fails quietly.
+- **Update** is refused while there are unsaved changes. On Windows, the new `.exe` is downloaded next to the running one, the running one is renamed `… .old.exe`, the new one takes its place and is started with the open PDFs (`PYINSTALLER_RESET_ENVIRONMENT=1`), and `.old.exe` is deleted on the next launch. On a Mac, the new `.app` is downloaded and unzipped, and a detached shell script waits for the app to quit, swaps the bundle in `/Applications` (restoring the old one if the move fails) and reopens it with the same PDFs.
+- When the app can't replace itself (running from source, an Intel Mac, or a folder it can't write to), the button says **Download** and opens the release page instead.
+- The updater finds the downloads by their name endings, `-Windows.exe` and `-Mac.zip`; keep those names in the workflow.
 
 ## Current status (2026-11-08)
 
 - **Mac — working and in daily use.** `/Applications/Just Plain PDF.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All). PDFs open in a native window in about 2 seconds. The user confirmed it works.
 - **Windows — tested from source on a real PC.** Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `Just Plain PDF.exe` builds on GitHub Actions for every push to `main`.
-- **Repo:** private, `justplainsean/just-plain-pdf` (renamed from `pdf-editor`; GitHub redirects the old name). The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
+- **Repo:** private (the updater needs it public; see Updates), `justplainsean/just-plain-pdf` (renamed from `pdf-editor`; GitHub redirects the old name). The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
 
 ## What's left to do
 
-1. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
-2. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
-3. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → Just Plain PDF.exe → "Always".
-4. *Optional:* a Windows installer that registers the app as the default PDF handler.
-5. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
+1. **Make the repo public** (GitHub → repo Settings → Danger Zone → Change visibility), so the updater can see releases.
+2. **Test the updater for real once 0.10.0 is published:** install 0.10.0 by hand, then publish a 0.10.1 and check that Update works on both Mac and Windows. It was only tested in simulation.
+3. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
+4. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
+5. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → Just Plain PDF.exe → "Always".
+6. *Optional:* a Windows installer that registers the app as the default PDF handler.
+7. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
 
 ## Decisions made
 
@@ -56,6 +67,7 @@
 - **Mac build files live outside OneDrive** so they don't sync.
 - **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo was renamed too, to `just-plain-pdf`. The OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
 - **Versioning (2026-11-25):** Mac and Windows share one version number, starting at **0.9.0** (1.0.0 once Windows is fully tested). Releases are published **only when the user says so**, not on every change.
+- **In-app updater (2026-12-02):** the app gets updates from the GitHub Releases of a **public** repo (the user chose to make it public instead of a separate downloads repo or putting a key in the app). It checks at startup, shows an Update bar and installs with one click; there's also a ⤓ "Check for updates" button. Mac releases are built on GitHub for Apple Silicon only.
 
 ## Notes for future work
 

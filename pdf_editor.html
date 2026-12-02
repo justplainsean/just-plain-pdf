@@ -67,11 +67,19 @@
   #toast.show { opacity: 1; transform: translateX(-50%); }
   #toast.error { background: #c0392b; }
   #print { display: none; }
+  #updateBar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 6px 12px; background: color-mix(in srgb, var(--accent) 14%, var(--bar));
+    border-bottom: 1px solid var(--border);
+  }
+  #updateBar[hidden], #updateBtn[hidden] { display: none; }
+  #updateText { flex: 1; min-width: 200px; }
   @media print {
     @page { margin: 0.25in; }
     body { background: #fff; display: block; }
     header, #viewer, #toast { display: none !important; }
     #print { display: block; }
+    #updateBar { display: none !important; }
     #print .sheet { height: 98vh; display: flex; align-items: center; justify-content: center; break-after: page; }
     #print .sheet:last-child { break-after: auto; }
     #print img { max-width: 100%; max-height: 100%; width: auto; height: auto; }
@@ -107,7 +115,14 @@
     <button id="saveAsBtn" title="Save a copy under a new name (⇧⌘S)">Save As…</button>
     <button id="saveBtn" class="primary" title="Save over the original file (⌘S)">Save</button>
   </div>
+  <button class="icon" id="updateBtn" title="Check for updates" hidden>⤓</button>
 </header>
+<div id="updateBar" hidden>
+  <span id="updateText"></span>
+  <button id="updateNotes">What's new</button>
+  <button id="updateLater">Later</button>
+  <button id="updateInstall" class="primary">Update</button>
+</div>
 <main id="viewer"></main>
 <div id="print"></div>
 <div id="toast"></div>
@@ -435,12 +450,59 @@ window.addEventListener("beforeunload", e => { if (isDirty()) { e.preventDefault
 
 const start = () => load().catch(e => { showEmpty(); toast("Couldn't load: " + e.message, true); });
 
+// --- Updates (desktop app only) ---------------------------------------------
+// The app checks GitHub for a newer version once at startup; the ⤓ button checks on demand.
+async function checkForUpdate(manual) {
+  const bridge = window.pywebview.api;
+  if (manual) toast("Checking for updates…");
+  const res = await bridge.check_update(manual);
+  if (res.error) { if (manual) toast(res.error, true); return; }
+  if (!res.available) {
+    $("updateBar").hidden = true;
+    if (manual) toast(`You have the latest version (${res.current}).`);
+    return;
+  }
+  $("updateText").textContent = `Just Plain PDF ${res.version} is available. You have ${res.current}.`;
+  // When the app can't replace itself, the button opens the download page instead.
+  $("updateInstall").textContent = res.can_install ? "Update" : "Download";
+  $("updateInstall").dataset.mode = res.can_install ? "install" : "page";
+  $("updateBar").hidden = false;
+  if (manual) $("toast").className = "";
+}
+
+async function installUpdate() {
+  const bridge = window.pywebview.api;
+  if ($("updateInstall").dataset.mode === "page") return bridge.open_update_page();
+  if (isDirty()) return toast("Save or undo your changes first, then click Update again.", true);
+  const text = $("updateText").textContent;
+  const buttons = ["updateNotes", "updateLater", "updateInstall"].map($);
+  buttons.forEach(b => (b.disabled = true));
+  $("updateText").textContent = "Downloading the update… Just Plain PDF will close and reopen by itself.";
+  const res = await bridge.install_update();
+  if (res.error) {
+    buttons.forEach(b => (b.disabled = false));
+    $("updateText").textContent = text;
+    toast(res.error, true);
+  }
+}
+
+$("updateBtn").onclick = () => checkForUpdate(true).catch(e => toast("Couldn't check for updates: " + e.message, true));
+$("updateInstall").onclick = () => installUpdate().catch(e => toast("Couldn't update: " + e.message, true));
+$("updateNotes").onclick = () => window.pywebview.api.open_update_page();
+$("updateLater").onclick = () => { $("updateBar").hidden = true; window.pywebview.api.dismiss_update(); };
+
+function desktopReady() {
+  start();
+  $("updateBtn").hidden = false;
+  setTimeout(() => checkForUpdate(false).catch(() => {}), 1500);
+}
+
 if (DESKTOP) {
   // The app calls this after handing an empty window a file to show.
   window.reloadFile = () => { if (window.pywebview && window.pywebview.api) start(); };
   // The Python bridge is ready a moment after the page loads.
-  if (window.pywebview && window.pywebview.api) start();
-  else window.addEventListener("pywebviewready", start, { once: true });
+  if (window.pywebview && window.pywebview.api) desktopReady();
+  else window.addEventListener("pywebviewready", desktopReady, { once: true });
 } else {
   // Let the local server know this tab is still open; it quits once the tab is closed.
   const ping = () => api("/api/ping", { method: "POST" }).catch(() => {});

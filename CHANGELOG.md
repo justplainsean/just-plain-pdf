@@ -3,6 +3,12 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.10.0 — 2026-12-02
+
+- Updates from inside the app: it checks for a new version when it starts and shows a bar with an **Update** button. One click downloads the new version, closes the app and reopens it with the same PDFs. The ⤓ button checks on demand.
+- Mac downloads are now published with each release, alongside Windows (Apple Silicon Macs).
+- 0.9.0 has no updater, so install 0.10.0 by hand once; later versions arrive through the app.
+
 ## 0.9.0 — 2026-11-28
 
 First numbered version, for Mac and Windows.
