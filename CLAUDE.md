@@ -1,12 +1,12 @@
 # Just Plain PDF
 
-**Just Plain PDF** (called "PDF Editor" until November 2026) is a simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), **zoom**, **print**, **Save** (overwrite the original) and **Save As…** (write a copy, then keep editing the copy). The goal is for it to be the default PDF reader on both platforms.
+**Just Plain PDF** (called "PDF Editor" until November 2026) is a simple desktop PDF editor for Mac and Windows: **rotate** (one page or all), **zoom**, **fill in forms**, **print**, **Save** (overwrite the original) and **Save As…** (write a copy, then keep editing the copy). The goal is for it to be the default PDF reader on both platforms.
 
 ## How it's built
 
 | File | What it is |
 |---|---|
-| `pdf_editor.html` | The whole user interface. Renders pages with pdf.js and applies rotations with pdf-lib. |
+| `pdf_editor.html` | The whole user interface. Renders pages with pdf.js, shows fillable form fields as inputs (pdf.js `AnnotationLayer`), and applies rotations with pdf-lib. |
 | `vendor/` | Bundled copies of `pdf.min.js`, `pdf.worker.min.js` and `pdf-lib.min.js`, so the app works offline. |
 | `pdf_editor_app.py` | **Main app.** Shows `pdf_editor.html` in a native window using pywebview. Handles opening files, Save, Save As (native file dialogs) and the unsaved-changes prompt on close. Both the Mac app and the Windows `.exe` are built from this. |
 | `pdf_editor.py` | The original browser version: a small local web server that opens the editor in a browser tab and quits once the tab is closed. `pdf_editor_app.py` imports `write_pdf` from it. It needs no extra Python packages. |
@@ -15,7 +15,7 @@
 | `build_mac_app.sh` | Builds the Mac app and installs it in `/Applications`. Build files go in `~/Library/Caches/pdf-editor-build` so they stay out of OneDrive. |
 | `.github/workflows/build-windows.yml` | "Build apps" workflow: builds `Just Plain PDF.exe` (one file, no console window) and the Mac app twice, for Apple Silicon and for Intel (zipped). On a `v*` tag, or a manual run with **Publish** ticked, it publishes a GitHub Release with all three attached. |
 | `updater.py` | In-app updater: checks the latest GitHub Release, downloads this platform's file and swaps it in (see Updates below). |
-| `version.py` | The version number (currently **0.11.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
+| `version.py` | The version number (currently **0.10.1**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
 | `CHANGELOG.md` | Plain-English list of what changed in each version. |
 | `release_notes.py` | Pulls one version's section out of `CHANGELOG.md` for the release notes. |
 | `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`, `certifi` (HTTPS certificates for the updater in the packaged app). |
@@ -31,7 +31,7 @@
 - **Only publish when the user says so.** Between releases, add each change to `CHANGELOG.md` under the current version's section, marked *not yet published*. After a version has been published, the first new change bumps `version.py` and starts a new *not yet published* section.
 - **To publish** (only on the user's say-so): make sure everything is merged into `main`. Replace "not yet published" in the CHANGELOG heading with the date, commit, then publish one of two ways. Either run the "Build apps" workflow on `main` with **Publish** ticked (from the Actions tab, or via the GitHub `actions_run_trigger` tool with input `publish: true`; this is the only way from a cloud session, which can't push tags), or tag `main` with `v<version>` (`git tag v0.9.0 origin/main && git push origin v0.9.0`). The workflow checks that the tag matches `version.py`, builds both apps, and creates a GitHub Release named "Just Plain PDF <version>" with `Just-Plain-PDF-<version>-Windows.exe`, `Just-Plain-PDF-<version>-Mac.zip` (Apple Silicon), `Just-Plain-PDF-<version>-Mac-Intel.zip` and that version's changelog notes.
 - 0.9.0 was published on 2026-11-28 (Windows `.exe` only).
-- A manual run has an **Include the Mac app** checkbox. Untick it to publish Windows only. 0.10.0 (2026-12-02) was published that way because GitHub's Apple Silicon build machines were busy ("job was not acquired by Runner"). Since 0.11.0, a Mac build that fails is left out with a warning and the release still goes out; only a failed Windows build stops it. If a Mac build is missing from a release, it can be built on a Mac of the same kind (`build_mac_app.sh`, then `ditto -c -k --keepParent "/Applications/Just Plain PDF.app" Just-Plain-PDF-<version>-Mac-Intel.zip`, or `-Mac.zip` on Apple Silicon) and attached to the release by hand.
+- A manual run has an **Include the Mac app** checkbox. Untick it to publish Windows only. 0.10.0 (2026-12-02) was published that way because GitHub's Apple Silicon build machines were busy ("job was not acquired by Runner"). Since 0.10.1, a Mac build that fails is left out with a warning and the release still goes out; only a failed Windows build stops it. If a Mac build is missing from a release, it can be built on a Mac of the same kind (`build_mac_app.sh`, then `ditto -c -k --keepParent "/Applications/Just Plain PDF.app" Just-Plain-PDF-<version>-Mac-Intel.zip`, or `-Mac.zip` on Apple Silicon) and attached to the release by hand.
 
 ## Updates
 
@@ -40,7 +40,8 @@
 - **Update** is refused while there are unsaved changes. On Windows, the new `.exe` is downloaded next to the running one, the running one is renamed `… .old.exe`, the new one takes its place and is started with the open PDFs (`PYINSTALLER_RESET_ENVIRONMENT=1`), and `.old.exe` is deleted on the next launch. On a Mac, the new `.app` is downloaded and unzipped, and a detached shell script waits for the app to quit, swaps the bundle in `/Applications` (restoring the old one if the move fails) and reopens it with the same PDFs.
 - When the app can't replace itself (running from source, a release with no file for this computer, or a folder it can't write to), the button says **Download** and opens the release page instead.
 - The updater finds the downloads by their name endings; keep those names in the workflow. Windows takes `-Windows.exe`. An Intel Mac takes `-Mac-Intel.zip`. An Apple Silicon Mac takes `-Mac.zip`, falling back to `-Mac-Intel.zip` (it runs through Rosetta). It counts as Apple Silicon even when the Intel build is running under Rosetta (`sysctl.proc_translated`), so it moves to the native build when one exists.
-- 0.10.0's updater only knew `-Mac.zip` and only on Apple Silicon, so Intel Macs on 0.10.0 get **Download** instead of **Update** for 0.11.0. Install 0.11.0 by hand once on an Intel Mac.
+- 0.10.0's updater only knew `-Mac.zip` and only on Apple Silicon, so Intel Macs on 0.10.0 get **Download** instead of **Update**. Install the first release that has a `-Mac-Intel.zip` by hand once on an Intel Mac.
+- 0.10.1 (Windows only, at the user's request) is the first real test of in-app updating: Windows 0.10.0 → 0.10.1.
 
 ## Current status (2026-11-08)
 
@@ -69,6 +70,7 @@
 - **Mac build files live outside OneDrive** so they don't sync.
 - **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo was renamed too, to `just-plain-pdf`. The OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
 - **Versioning (2026-11-25):** Mac and Windows share one version number, starting at **0.9.0** (1.0.0 once Windows is fully tested). Releases are published **only when the user says so**, not on every change.
+- **Form filling (2026-12-02):** fields in fillable PDFs are filled in directly on the page (no separate "fill mode"); a toast says when a PDF has fields. Creating new fields isn't supported.
 - **In-app updater (2026-12-02):** the app gets updates from the GitHub Releases of a **public** repo (the user chose to make it public instead of a separate downloads repo or putting a key in the app). It checks at startup, shows an Update bar and installs with one click; there's also a ⤓ "Check for updates" button. Mac releases are built on GitHub for both Apple Silicon and Intel (2026-12-02: the user has an Intel Mac and wants both to work), as two separate downloads rather than one universal app, because the GitHub-built Python isn't reliably universal.
 
 ## Notes for future work
@@ -76,6 +78,7 @@
 - After changing the user interface or the Python code, rebuild the Mac app (`build_mac_app.sh`) *and* push to `main` for a new Windows build.
 - The Windows workflow runs only on pushes to `main`. Pushes to other branches need a manual run (workflow_dispatch) or a merge into `main`.
 - **Rendering sharpness:** each page box is a whole number of CSS pixels and its canvas is exactly box × `devicePixelRatio`, drawn with a pdf.js `transform`; any mismatch makes the browser resample and blur the page. Printing rasterizes at `PRINT_DPI` (300) into PNG images.
+- **Fillable forms (0.10.1):** form fields are pdf.js widget annotations (`subtype === "Widget"`; this pdf.js build doesn't export `AnnotationType`). Pages with fields are drawn with `AnnotationMode.ENABLE_FORMS` and an `AnnotationLayer` of inputs on top, sized with the `--scale-factor` CSS variable and rotated with `data-main-rotation`. Values live in `pdf.annotationStorage`; editing one sets `formDirty`. Save runs `pdf.saveDocument()` (writes the values) before pdf-lib applies rotations. Print uses `AnnotationMode.ENABLE_STORAGE`. Links in the layer are ignored (`noLinks`) so clicks can't navigate the app window away. The R/Shift+R shortcuts don't fire while typing in a field.
 - Don't name a function in `pdf_editor.html` after a built-in browser global (`print`, `open`, `close`, `find`…). A top-level function replaces `window.<name>`; that's what caused the Print loop.
 - The repo, `.git` included, syncs through OneDrive between the Mac and the PC. Don't run git on both machines at the same time; let OneDrive finish syncing first.
 - On Windows, git shows `Open Just Plain PDF.command`, `build_mac_app.sh` and `pdf_editor.py` as modified because Windows drops the executable flag. Don't commit that. `git config core.fileMode false` on the PC hides it.

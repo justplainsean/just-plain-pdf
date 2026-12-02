@@ -3,11 +3,11 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
-## 0.11.0 — not yet published
+## 0.10.1 — 2026-12-02
 
-- Mac downloads for both kinds of Mac: Apple Silicon and Intel. The updater picks the right one for your Mac.
+- **Fill in PDF forms.** Text boxes, checkboxes, dropdowns and radio buttons in fillable PDFs can now be filled in. Save or Save As keeps what you typed, and Print prints it.
+- The app is now ready to publish separate Mac downloads for Apple Silicon and Intel Macs, and picks the right one when updating. This release is Windows only.
 - A release no longer waits on GitHub's Mac build machines: if a Mac build can't run, the release goes out without it.
-- Intel Macs: 0.10.0 can't update itself on an Intel Mac, so install 0.11.0 by hand once; later versions arrive through the app.
 
 ## 0.10.0 — 2026-12-02
 
