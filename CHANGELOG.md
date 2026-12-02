@@ -3,6 +3,12 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.11.0 — not yet published
+
+- Mac downloads for both kinds of Mac: Apple Silicon and Intel. The updater picks the right one for your Mac.
+- A release no longer waits on GitHub's Mac build machines: if a Mac build can't run, the release goes out without it.
+- Intel Macs: 0.10.0 can't update itself on an Intel Mac, so install 0.11.0 by hand once; later versions arrive through the app.
+
 ## 0.10.0 — 2026-12-02
 
 - Updates from inside the app: it checks for a new version when it starts and shows a bar with an **Update** button. One click downloads the new version, closes the app and reopens it with the same PDFs. The ⤓ button checks on demand.

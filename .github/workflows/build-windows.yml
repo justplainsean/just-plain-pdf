@@ -1,16 +1,17 @@
-# Builds "Just Plain PDF.exe" (Windows) and "Just Plain PDF.app" (Mac, Apple
-# Silicon) whenever main is pushed. Download them from the run's page on
+# Builds "Just Plain PDF.exe" (Windows) and "Just Plain PDF.app" (Mac, both
+# Apple Silicon and Intel) whenever main is pushed. Download them from the run's page on
 # GitHub, under Artifacts.
 #
 # Publishing a version (only when the user says to publish), either way:
 #  - Actions tab -> "Build apps" -> Run workflow on main, tick "Publish".
 #    This creates the tag (v + version.py) and the release itself.
 #  - Or push a tag like v0.9.0 (it must match version.py).
-# Untick "Include the Mac app" to publish Windows only (e.g. when GitHub has
-# no Mac build machine free).
-# Both create a GitHub Release with the Windows .exe and the Mac .zip attached
+# Untick "Include the Mac app" to publish Windows only. A Mac build that fails
+# (e.g. GitHub has no Mac machine free) is left out without stopping the release.
+# Both create a GitHub Release with the Windows .exe and the Mac .zips
+# (-Mac.zip for Apple Silicon, -Mac-Intel.zip for Intel) attached
 # and the notes for that version from CHANGELOG.md. The app's updater
-# (updater.py) looks for those two files by name, so keep their names.
+# (updater.py) looks for these files by their name endings, so keep them.
 name: Build apps
 
 on:
@@ -79,9 +80,18 @@ jobs:
           if-no-files-found: error
 
   mac:
+    # Two builds: Apple Silicon ("-Mac.zip") and Intel ("-Mac-Intel.zip").
     # Skipped when "Include the Mac app" is unticked on a manual run.
     if: github.event_name != 'workflow_dispatch' || inputs.mac
-    runs-on: macos-latest  # Apple Silicon
+    strategy:
+      fail-fast: false  # one Mac build failing doesn't cancel the other
+      matrix:
+        include:
+          - runner: macos-latest       # Apple Silicon
+            suffix: Mac
+          - runner: macos-15-intel     # Intel
+            suffix: Mac-Intel
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -98,22 +108,21 @@ jobs:
           v=$(python -c "from version import __version__; print(__version__)")
           echo "VERSION=$v" >> "$GITHUB_ENV"
           # ditto keeps the app bundle's links and permissions intact.
-          ditto -c -k --keepParent "dist/Just Plain PDF.app" "Just-Plain-PDF-$v-Mac.zip"
+          ditto -c -k --keepParent "dist/Just Plain PDF.app" "Just-Plain-PDF-$v-${{ matrix.suffix }}.zip"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Just-Plain-PDF-${{ env.VERSION }}-Mac
-          path: Just-Plain-PDF-${{ env.VERSION }}-Mac.zip
+          name: Just-Plain-PDF-${{ env.VERSION }}-${{ matrix.suffix }}
+          path: Just-Plain-PDF-${{ env.VERSION }}-${{ matrix.suffix }}.zip
           if-no-files-found: error
 
   release:
     needs: [windows, mac]
-    # Publishes even when the Mac build was skipped (Windows only), but not
-    # when it was attempted and failed.
+    # Needs the Windows build. Mac builds are attached when they worked;
+    # GitHub's Mac machines are sometimes too busy to run them at all.
     if: >-
       always() && (github.ref_type == 'tag' || inputs.publish)
       && needs.windows.result == 'success'
-      && (needs.mac.result == 'success' || needs.mac.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -135,7 +144,10 @@ jobs:
           python3 release_notes.py "$VERSION" > notes.md
           # --target creates the tag on this commit if it doesn't exist yet.
           files=("downloads/Just-Plain-PDF-$VERSION-Windows.exe")
-          mac="downloads/Just-Plain-PDF-$VERSION-Mac.zip"
-          if [[ -f "$mac" ]]; then files+=("$mac"); fi
+          for mac in Mac Mac-Intel; do
+            f="downloads/Just-Plain-PDF-$VERSION-$mac.zip"
+            if [[ -f "$f" ]]; then files+=("$f")
+            else echo "::warning::No $mac build, so the release has no $mac download"; fi
+          done
           gh release create "v$VERSION" "${files[@]}" \
             --target "$GITHUB_SHA" --title "Just Plain PDF $VERSION" --notes-file notes.md
