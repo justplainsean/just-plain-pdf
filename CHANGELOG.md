@@ -3,7 +3,7 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
-## 0.12.2 — not yet published
+## 0.12.2 — 2026-12-02
 
 - Files that only have a .pdf name but aren't PDFs now get a clear message instead of "Invalid PDF structure". For a web page saved as .pdf (some order or receipt pages download this way), it explains how to make a real PDF.
 - Sharper printing: pages now print at 600 dpi instead of 300. Very large pages, like posters and drawings, print at the highest resolution that fits, about 500 dpi for A3.
