@@ -55,7 +55,7 @@
 ## What's left to do
 
 1. **Print quality on Windows:** printing works (2026-12-02: the dialog appears, every page prints on its own sheet the right way up, rotated pages and filled-in form values print correctly), but the user found the printout "a bit fuzzy" and isn't sure whether it's their printer. They'll try another printer. 0.12.2 raised print resolution from 300 to 600 dpi, and the user says it **still looks fuzzy** on the same printer (2026-12-02), so resolution probably isn't the cause. Next: the other printer, and printing the same PDF from Microsoft Edge on the same printer (Edge prints text as text, not as an image). If Edge is clearly sharper, switch to vector printing: hand the finished PDF (rotations and form values included) to the webview's own PDF viewer (WebView2/PDFium on Windows, PDFKit on the Mac) and print from there, instead of printing page images. Going past 600 dpi isn't worth it.
-2. *Optional:* a Windows installer that puts the app in `%LOCALAPPDATA%\Programs` and registers it as the default PDF handler (or updates in Program Files via a UAC prompt).
+2. *Optional:* a Windows installer (a setup program) that puts the app in `%LOCALAPPDATA%\Programs`, adds a Start menu entry and an uninstaller, and registers it as a PDF app so it's listed in Open with and Default apps. Windows 10/11 don't let a program make itself the default, so the user still confirms that once; the installer can only open the right Settings page. Low priority for the user, who has already set things up by hand (2026-12-02); useful for a new PC or for giving the app to someone else.
 3. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
 
 ## Decisions made
