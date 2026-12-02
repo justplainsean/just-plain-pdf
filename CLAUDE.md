@@ -43,22 +43,22 @@
 - **Folder check:** `_can_write()` actually creates and deletes a temp file. `os.access(W_OK)` is useless on Windows (it ignores folder ACLs), which made 0.10.0–0.12.0 offer Update from `C:\Program Files` and fail with `[Errno 13] Permission denied` (user report, 2026-12-02). Updating there would need a UAC-elevated helper; not built. Recommended Windows location: `%LOCALAPPDATA%\Programs\Just Plain PDF\Just Plain PDF.exe` (no admin needed, standard for per-user apps). The user moved their copy out of Program Files into their user folder, renamed it `Just Plain PDF.exe` and deleted the old copy (2026-12-02).
 - The updater finds the downloads by their name endings; keep those names in the workflow. Windows takes `-Windows.exe`. An Intel Mac takes `-Mac-Intel.zip`. An Apple Silicon Mac takes `-Mac.zip`, falling back to `-Mac-Intel.zip` (it runs through Rosetta). It counts as Apple Silicon even when the Intel build is running under Rosetta (`sysctl.proc_translated`), so it moves to the native build when one exists.
 - 0.10.0's updater only knew `-Mac.zip` and only on Apple Silicon, so Intel Macs on 0.10.0 get **Download** instead of **Update**. Install the first release that has a `-Mac-Intel.zip` by hand once on an Intel Mac.
-- 0.10.1 (Windows only, at the user's request) was the first real test of in-app updating: the user confirmed Windows 0.10.0 → 0.10.1 worked (2026-12-02). Mac updating hasn't been tried for real yet.
+- 0.10.1 (Windows only, at the user's request) was the first real test of in-app updating: the user confirmed Windows 0.10.0 → 0.10.1 worked (2026-12-02). **Mac updating is confirmed too:** the user's Intel Mac updated through the app to 0.12.1 "as it should" (2026-12-02).
 
-## Current status (2026-11-08)
+## Current status (2026-12-02)
 
-- **Mac — working and in daily use.** `/Applications/Just Plain PDF.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All). PDFs open in a native window in about 2 seconds. The user confirmed it works.
-- **Windows — tested from source on a real PC.** Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `Just Plain PDF.exe` builds on GitHub Actions for every push to `main`.
+- **Latest published version: 0.12.1** (Windows, Apple Silicon Mac, Intel Mac). In-app updating works on both platforms.
+- **Mac (Intel) — working and in daily use.** `/Applications/Just Plain PDF.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All), installed from the GitHub release and kept current by the in-app updater.
+- **Windows** — the user runs the released `.exe` from their user folder (moved out of Program Files so it can update itself). Earlier, tested from source on a real PC: Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `Just Plain PDF.exe` builds on GitHub Actions for every push to `main`.
 - **Repo:** public (needed by the updater), `justplainsean/just-plain-pdf` (renamed from `pdf-editor`; GitHub redirects the old name). The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
 
 ## What's left to do
 
-1. **Test Mac updating for real:** install 0.11.0 by hand on the (Intel) Mac, then check that Update works for the next release. Windows updating is confirmed.
-2. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
-3. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
-4. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → Just Plain PDF.exe → "Always".
-5. *Optional:* a Windows installer that puts the app in `%LOCALAPPDATA%\Programs` and registers it as the default PDF handler (or updates in Program Files via a UAC prompt).
-6. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
+1. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
+2. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
+3. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → Just Plain PDF.exe → "Always".
+4. *Optional:* a Windows installer that puts the app in `%LOCALAPPDATA%\Programs` and registers it as the default PDF handler (or updates in Program Files via a UAC prompt).
+5. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
 
 ## Decisions made
 
