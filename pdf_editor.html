@@ -267,7 +267,12 @@ async function load({ keepView = false } = {}) {
   bytes = await backend.readFile();
   notPdfCheck(bytes);
   if (pdf) pdf.destroy();
-  pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+  try {
+    pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+  } catch (e) {
+    if (e?.name === "PasswordException") throw new Error("this PDF needs a password to open, and opening password-protected PDFs isn't supported yet.");
+    throw e;
+  }
   pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, i) => pdf.getPage(i + 1)));
   rot = new Array(pages.length).fill(0);
   formDirty = false;
@@ -454,12 +459,34 @@ function fitWidth(relayout = true) {
 
 async function buildPdf() {
   // pdf.js writes the filled-in form values into the file; pdf-lib then applies rotations.
-  const base = formDirty ? await pdf.saveDocument() : bytes;
-  const doc = await PDFLib.PDFDocument.load(base, { ignoreEncryption: true });
-  doc.getPages().forEach((p, i) => {
-    if (rot[i]) p.setRotation(PDFLib.degrees((p.getRotation().angle + rot[i]) % 360));
-  });
-  return doc.save();
+  let out = formDirty ? await pdf.saveDocument() : bytes;
+  if (rot.some(r => r % 360)) {
+    const doc = await PDFLib.PDFDocument.load(out, { ignoreEncryption: true });
+    // pdf-lib can't decrypt, so rotating a protected PDF would write a broken file.
+    if (doc.isEncrypted) throw new Error("this PDF is protected, so rotations can't be saved in it. " +
+      "To get an unprotected copy you can rotate, use Print and choose Save as PDF / Microsoft Print to PDF.");
+    doc.getPages().forEach((p, i) => {
+      if (rot[i]) p.setRotation(PDFLib.degrees((p.getRotation().angle + rot[i]) % 360));
+    });
+    out = await doc.save();
+  }
+  await checkBuiltPdf(out);
+  return out;
+}
+
+// Safety net: before anything is written, make sure the new file opens and has
+// every page. If not, the save stops and the original file is left alone.
+async function checkBuiltPdf(data) {
+  let test;
+  try {
+    test = await pdfjsLib.getDocument({ data: data.slice() }).promise;
+    if (test.numPages !== pages.length) throw new Error(`it has ${test.numPages} pages instead of ${pages.length}`);
+    await test.getPage(test.numPages);
+  } catch (e) {
+    throw new Error("the new version didn't come out right, so nothing was saved and your file is unchanged (" + e.message + ").");
+  } finally {
+    if (test) test.destroy();
+  }
 }
 
 async function save(asNew = false) {

@@ -3,6 +3,12 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.12.3 — 2026-12-02
+
+- **Fixed: saving a rotation in a protected PDF damaged the file.** "Protected" here means the kind that opens without a password but restricts editing, common for statements and official forms. The app showed "Save failed", but the broken version had already replaced the original. Rotations in protected PDFs are now refused with an explanation, and the file is left alone. Filling in forms in them still works.
+- New safety check: before saving, the app makes sure the new version opens correctly and has every page. If not, nothing is written and the original stays as it was.
+- Password-locked PDFs now say they need a password, instead of "No password given". Opening them isn't supported yet.
+
 ## 0.12.2 — 2026-12-02
 
 - Files that only have a .pdf name but aren't PDFs now get a clear message instead of "Invalid PDF structure". For a web page saved as .pdf (some order or receipt pages download this way), it explains how to make a real PDF.
