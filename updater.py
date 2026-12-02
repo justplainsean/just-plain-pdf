@@ -27,6 +27,8 @@ from pathlib import Path
 REPO = "justplainsean/just-plain-pdf"
 LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
+# Where the Windows installer (installer/just_plain_pdf.iss, same AppId) records the install.
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{671B3E5D-8927-45F3-8760-66625DD53BE7}_is1"
 FROZEN = getattr(sys, "frozen", False)  # True in the built .exe / .app
 
 
@@ -222,3 +224,23 @@ def remove_leftovers():
                 leftover.unlink()
             except OSError:
                 pass  # missing, or the old version hasn't quite exited yet
+
+
+def note_installed_version(version):
+    """Keeps the version shown in Settings -> Apps current after an in-app update.
+
+    Only for a copy put in place by the Windows installer; does nothing otherwise.
+    """
+    if not (FROZEN and sys.platform == "win32"):
+        return
+    import winreg
+    try:
+        access = winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY, 0, access) as key:
+            folder = winreg.QueryValueEx(key, "InstallLocation")[0]
+            if Path(folder).resolve() != Path(sys.executable).resolve().parent:
+                return  # this copy isn't the installed one
+            if winreg.QueryValueEx(key, "DisplayVersion")[0] != version:
+                winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, version)
+    except OSError:
+        pass  # not installed with the installer

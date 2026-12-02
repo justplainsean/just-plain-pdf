@@ -8,7 +8,8 @@
 #  - Or push a tag like v0.9.0 (it must match version.py).
 # Untick "Include the Mac app" to publish Windows only. A Mac build that fails
 # (e.g. GitHub has no Mac machine free) is left out without stopping the release.
-# Both create a GitHub Release with the Windows .exe and the Mac .zips
+# Both create a GitHub Release with the Windows installer (-Windows-Setup.exe),
+# the Windows .exe (used by the in-app updater) and the Mac .zips
 # (-Mac.zip for Apple Silicon, -Mac-Intel.zip for Intel) attached
 # and the notes for that version from CHANGELOG.md. The app's updater
 # (updater.py) looks for these files by their name endings, so keep them.
@@ -70,7 +71,16 @@ jobs:
           --add-data "vendor:vendor"
           pdf_editor_app.py
 
-      - name: Name it for the release
+      - name: Build the installer
+        # Inno Setup makes Just-Plain-PDF-<version>-Windows-Setup.exe (see installer/just_plain_pdf.iss).
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" installer\just_plain_pdf.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Name the .exe for the release
         shell: bash
         run: mv "dist/Just Plain PDF.exe" "dist/Just-Plain-PDF-${{ steps.version.outputs.version }}-Windows.exe"
 
@@ -78,6 +88,12 @@ jobs:
         with:
           name: Just-Plain-PDF-${{ steps.version.outputs.version }}-Windows
           path: dist/Just-Plain-PDF-${{ steps.version.outputs.version }}-Windows.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Just-Plain-PDF-${{ steps.version.outputs.version }}-Windows-Setup
+          path: dist/Just-Plain-PDF-${{ steps.version.outputs.version }}-Windows-Setup.exe
           if-no-files-found: error
 
   mac:
@@ -144,7 +160,7 @@ jobs:
           fi
           python3 release_notes.py "$VERSION" > notes.md
           # --target creates the tag on this commit if it doesn't exist yet.
-          files=("downloads/Just-Plain-PDF-$VERSION-Windows.exe")
+          files=("downloads/Just-Plain-PDF-$VERSION-Windows-Setup.exe" "downloads/Just-Plain-PDF-$VERSION-Windows.exe")
           for mac in Mac Mac-Intel; do
             f="downloads/Just-Plain-PDF-$VERSION-$mac.zip"
             if [[ -f "$f" ]]; then files+=("$f")
