@@ -53,6 +53,23 @@
     box-shadow: var(--page-shadow); outline: 3px solid transparent; outline-offset: 2px;
   }
   .page.current { outline-color: var(--accent); }
+  /* Fillable form fields, drawn by pdf.js as real inputs on top of the page.
+     Sized in PDF units times --scale-factor; rotated with the page. */
+  .annotationLayer { position: absolute; top: 0; left: 0; pointer-events: none; transform-origin: 0 0; }
+  .annotationLayer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+  .annotationLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+  .annotationLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+  .annotationLayer section { position: absolute; pointer-events: auto; box-sizing: border-box; transform-origin: 0 0; }
+  .annotationLayer :is(input, textarea, select) {
+    box-sizing: border-box; width: 100%; height: 100%; margin: 0; vertical-align: top;
+    font: calc(9px * var(--scale-factor)) sans-serif; color: #000;
+    background: rgba(47, 111, 237, .12); border: 1px solid transparent; border-radius: 2px; padding: 0 2px;
+  }
+  .annotationLayer textarea { resize: none; }
+  .annotationLayer :is(input, textarea, select):hover { border-color: rgba(47, 111, 237, .6); }
+  .annotationLayer :is(input, textarea, select):focus { outline: none; border-color: var(--accent); background: rgba(47, 111, 237, .05); }
+  .annotationLayer :is(input[type=checkbox], input[type=radio]) { accent-color: var(--accent); padding: 0; }
+  .annotationLayer :is(input, textarea, select):disabled { background: transparent; }
   .page canvas { display: block; width: 100%; height: 100%; }
   .empty {
     height: 100%; display: flex; flex-direction: column; align-items: center;
@@ -143,6 +160,9 @@ let bytes = null;    // original file bytes
 let pdf = null;      // pdf.js document
 let pages = [];      // pdf.js page objects
 let rot = [];        // extra rotation per page (degrees) not yet saved
+let forms = [];      // fillable fields on each page (pdf.js widget annotations)
+let fieldObjects = null;
+let formDirty = false; // a form field was filled in and not saved yet
 let zoom = 1;
 let current = 0;     // index of the current page
 let gen = 0;         // bumps on every re-layout so stale renders are dropped
@@ -196,7 +216,7 @@ function toast(msg, isError = false) {
   toast.timer = setTimeout(() => (t.className = ""), isError ? 5000 : 2200);
 }
 
-const isDirty = () => rot.some(r => r % 360 !== 0);
+const isDirty = () => formDirty || rot.some(r => r % 360 !== 0);
 function setDirty() {
   $("dirty").style.display = isDirty() ? "inline" : "none";
   if (window.pywebview || !DESKTOP) backend.setDirty(isDirty());
@@ -232,6 +252,12 @@ async function load({ keepView = false } = {}) {
   pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
   pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, i) => pdf.getPage(i + 1)));
   rot = new Array(pages.length).fill(0);
+  formDirty = false;
+  forms = await Promise.all(pages.map(async p =>
+    (await p.getAnnotations({ intent: "display" })).filter(a => a.subtype === "Widget")));
+  fieldObjects = forms.some(f => f.length) ? await pdf.getFieldObjects() : null;
+  // Typing in a field marks the file as changed.
+  pdf.annotationStorage.onSetModified = () => { formDirty = true; setDirty(); };
   $("fileName").textContent = info.name;
   $("fileName").title = info.path;
   document.title = info.name + " — Just Plain PDF";
@@ -239,6 +265,7 @@ async function load({ keepView = false } = {}) {
   setDirty();
   if (!keepView) { current = 0; fitWidth(false); }
   layout(!keepView);
+  if (!keepView && fieldObjects) toast("This PDF has fillable fields. Click a field to fill it in.");
 }
 
 function viewport(i, scale) {
@@ -253,13 +280,13 @@ function pageSize(i) {
 }
 
 // Draws page i onto a new canvas of exactly width x height pixels.
-async function drawPage(i, width, height, intent = "display") {
+async function drawPage(i, width, height, intent = "display", annotationMode = pdfjsLib.AnnotationMode.ENABLE) {
   const vp = viewport(i, 1);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   await pages[i].render({
-    canvasContext: canvas.getContext("2d"), viewport: vp, intent,
+    canvasContext: canvas.getContext("2d"), viewport: vp, intent, annotationMode,
     transform: [width / vp.width, 0, 0, height / vp.height, 0, 0],
   }).promise;
   return canvas;
@@ -296,8 +323,37 @@ async function renderPage(div, g) {
   // Draw at the screen's real pixel density (2x on Retina) so text stays sharp.
   const dpr = window.devicePixelRatio || 1;
   const size = pageSize(i);
-  const canvas = await drawPage(i, Math.round(size.width * dpr), Math.round(size.height * dpr));
-  if (g === gen) div.replaceChildren(canvas);
+  const hasForms = forms[i].length > 0;
+  // With fillable fields, the fields are left off the drawing and shown as inputs on top.
+  const mode = hasForms ? pdfjsLib.AnnotationMode.ENABLE_FORMS : pdfjsLib.AnnotationMode.ENABLE;
+  const canvas = await drawPage(i, Math.round(size.width * dpr), Math.round(size.height * dpr), "display", mode);
+  const layers = [canvas];
+  if (hasForms) layers.push(await formLayer(i, div));
+  if (g === gen) div.replaceChildren(...layers);
+}
+
+// pdf.js wants a "link service" for links in forms; fields don't need one, so this does nothing.
+const noLinks = {
+  externalLinkEnabled: false, addLinkAttributes() {}, getDestinationHash: () => "#",
+  getAnchorUrl: () => "#", executeNamedAction() {}, executeSetOCGState() {}, goToDestination() {},
+};
+
+async function formLayer(i, div) {
+  const scale = zoom * CSS_PER_PT;
+  div.style.setProperty("--scale-factor", scale);
+  const layerDiv = document.createElement("div");
+  layerDiv.className = "annotationLayer";
+  const vp = viewport(i, scale).clone({ dontFlip: true });
+  const layer = new pdfjsLib.AnnotationLayer({
+    div: layerDiv, page: pages[i], viewport: vp,
+    accessibilityManager: null, annotationCanvasMap: null, l10n: null,
+  });
+  await layer.render({
+    annotations: forms[i], viewport: vp, div: layerDiv, page: pages[i], linkService: noLinks,
+    renderForms: true, annotationStorage: pdf.annotationStorage, fieldObjects,
+    enableScripting: false, hasJSActions: false, imageResourcesPath: "", downloadManager: null,
+  });
+  return layerDiv;
 }
 
 // Redraw when the pixel density changes, e.g. the window moves between a
@@ -361,7 +417,9 @@ function fitWidth(relayout = true) {
 }
 
 async function buildPdf() {
-  const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+  // pdf.js writes the filled-in form values into the file; pdf-lib then applies rotations.
+  const base = formDirty ? await pdf.saveDocument() : bytes;
+  const doc = await PDFLib.PDFDocument.load(base, { ignoreEncryption: true });
   doc.getPages().forEach((p, i) => {
     if (rot[i]) p.setRotation(PDFLib.degrees((p.getRotation().angle + rot[i]) % 360));
   });
@@ -396,7 +454,9 @@ async function printPdf() {
   const scale = PRINT_DPI / 72;
   for (let i = 0; i < pages.length; i++) {
     const vp = viewport(i, scale);
-    const canvas = await drawPage(i, Math.round(vp.width), Math.round(vp.height), "print");
+    // ENABLE_STORAGE prints what's been typed into form fields.
+    const canvas = await drawPage(i, Math.round(vp.width), Math.round(vp.height), "print",
+      pdfjsLib.AnnotationMode.ENABLE_STORAGE);
     // Keep each page as a compressed image and free the canvas, so long
     // documents don't run out of memory at print resolution.
     const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
@@ -438,12 +498,14 @@ $("saveBtn").onclick = () => save();
 
 document.addEventListener("keydown", e => {
   const mod = e.metaKey || e.ctrlKey;
+  // While typing in a form field, only the ⌘/Ctrl shortcuts apply.
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
   if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); save(e.shiftKey); }
   else if (mod && e.key === "p") { e.preventDefault(); printPdf(); }
   else if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); zoomStep(1); }
   else if (mod && e.key === "-") { e.preventDefault(); zoomStep(-1); }
   else if (mod && e.key === "0") { e.preventDefault(); setZoom(1); }
-  else if (!mod && e.key.toLowerCase() === "r" && e.target.tagName !== "SELECT") rotate(e.shiftKey ? -90 : 90);
+  else if (!mod && !typing && e.key.toLowerCase() === "r") rotate(e.shiftKey ? -90 : 90);
 });
 
 window.addEventListener("beforeunload", e => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
