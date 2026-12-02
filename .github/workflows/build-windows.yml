@@ -65,6 +65,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --onefile --windowed
           --name "Just Plain PDF"
+          --icon icons/JustPlainPDF.ico
           --add-data "pdf_editor.html:."
           --add-data "vendor:vendor"
           pdf_editor_app.py

@@ -175,6 +175,7 @@ def _install_mac(app, url, reopen):
         xattr -dr com.apple.quarantine "$new" 2>/dev/null
         mv "$app" "$work/old.app" || exit 1
         if mv "$new" "$app"; then rm -rf "$work/old.app"; else mv "$work/old.app" "$app"; fi
+        touch "$app"  # so Finder and the Dock pick up a changed icon
         if [ $# -gt 0 ]; then open -a "$app" "$@"; else open "$app"; fi
         rm -rf "$work"
     """

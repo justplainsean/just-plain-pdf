@@ -15,7 +15,8 @@
 | `build_mac_app.sh` | Builds the Mac app and installs it in `/Applications`. Build files go in `~/Library/Caches/pdf-editor-build` so they stay out of OneDrive. |
 | `.github/workflows/build-windows.yml` | "Build apps" workflow: builds `Just Plain PDF.exe` (one file, no console window) and the Mac app twice, for Apple Silicon and for Intel (zipped). On a `v*` tag, or a manual run with **Publish** ticked, it publishes a GitHub Release with all three attached. |
 | `updater.py` | In-app updater: checks the latest GitHub Release, downloads this platform's file and swaps it in (see Updates below). |
-| `version.py` | The version number (currently **0.11.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
+| `icons/` | App icons from the user: `JustPlainPDF.ico` (Windows, 16–256 px, embedded in the `.exe` with `--icon`; pywebview uses the `.exe`'s icon for the window and taskbar) and `JustPlainPDF.icns` (Mac, 32–1024 px, `icon=` in `pdf_editor_mac.spec`). |
+| `version.py` | The version number (currently **0.12.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
 | `CHANGELOG.md` | Plain-English list of what changed in each version. |
 | `release_notes.py` | Pulls one version's section out of `CHANGELOG.md` for the release notes. |
 | `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`, `certifi` (HTTPS certificates for the updater in the packaged app). |
@@ -65,8 +66,10 @@
 - **Bundle JS libraries in `vendor/`** instead of loading them from a CDN, so the app works offline.
 - **Save overwrites the original. Save As writes a copy and switches editing to the copy;** the original is left untouched.
 - **Build Windows on GitHub Actions** because the user has no Windows build machine. It builds a single `--onefile --windowed` exe.
+- **The Mac app is unsigned too** (no $99/year Apple Developer account). A Mac download opened by hand is blocked with "Apple could not verify … is free of malware"; the fix is System Settings → Privacy & Security → **Open Anyway** (or `xattr -dr com.apple.quarantine "/Applications/Just Plain PDF.app"`). Right-click → Open no longer works on current macOS. In-app updates don't hit this: `updater.py` downloads with urllib, which adds no quarantine flag, and also strips it. The user hit this on the Intel Mac with 0.11.0 (2026-12-02).
 - **The `.exe` is unsigned for now.** A certificate costs money, and the SmartScreen warning can be bypassed with More info → Run anyway.
 - **Mac build files live outside OneDrive** so they don't sync.
+- **App icons (0.12.0, 2026-12-02):** the user supplied the icon files; separate designs per platform (a flat document for Windows, a rounded-square tile for the Mac).
 - **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo was renamed too, to `just-plain-pdf`. The OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
 - **Versioning (2026-11-25):** Mac and Windows share one version number, starting at **0.9.0** (1.0.0 once Windows is fully tested). Releases are published **only when the user says so**, not on every change.
 - **Form filling (2026-12-02):** fields in fillable PDFs are filled in directly on the page (no separate "fill mode"); a toast says when a PDF has fields, and fillable fields are highlighted light blue on screen (0.11.0, user's request). Creating new fields isn't supported.
