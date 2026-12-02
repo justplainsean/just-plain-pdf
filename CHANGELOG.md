@@ -6,7 +6,7 @@ Changes waiting to be published go under the version in `version.py`, marked *no
 ## 0.10.0 — 2026-12-02
 
 - Updates from inside the app: it checks for a new version when it starts and shows a bar with an **Update** button. One click downloads the new version, closes the app and reopens it with the same PDFs. The ⤓ button checks on demand.
-- Mac downloads are now published with each release, alongside Windows (Apple Silicon Macs).
+- Releases can include a Mac download alongside Windows. This one is Windows only: GitHub had no Mac build machine free. Mac users keep building with `build_mac_app.sh` for now; the app's update bar offers a **Download** button when there's no Mac file.
 - 0.9.0 has no updater, so install 0.10.0 by hand once; later versions arrive through the app.
 
 ## 0.9.0 — 2026-11-28

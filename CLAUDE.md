@@ -31,6 +31,7 @@
 - **Only publish when the user says so.** Between releases, add each change to `CHANGELOG.md` under the current version's section, marked *not yet published*. After a version has been published, the first new change bumps `version.py` and starts a new *not yet published* section.
 - **To publish** (only on the user's say-so): make sure everything is merged into `main`. Replace "not yet published" in the CHANGELOG heading with the date, commit, then publish one of two ways. Either run the "Build apps" workflow on `main` with **Publish** ticked (from the Actions tab, or via the GitHub `actions_run_trigger` tool with input `publish: true`; this is the only way from a cloud session, which can't push tags), or tag `main` with `v<version>` (`git tag v0.9.0 origin/main && git push origin v0.9.0`). The workflow checks that the tag matches `version.py`, builds both apps, and creates a GitHub Release named "Just Plain PDF <version>" with `Just-Plain-PDF-<version>-Windows.exe`, `Just-Plain-PDF-<version>-Mac.zip` and that version's changelog notes.
 - 0.9.0 was published on 2026-11-28 (Windows `.exe` only).
+- A manual run has an **Include the Mac app** checkbox. Untick it to publish Windows only. 0.10.0 was published that way because GitHub's Apple Silicon build machines were busy ("job was not acquired by Runner"). If the Mac build is attempted and fails, nothing is published.
 
 ## Updates
 
