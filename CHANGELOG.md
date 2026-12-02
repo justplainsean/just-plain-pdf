@@ -3,6 +3,12 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.12.2 — not yet published
+
+- Files that only have a .pdf name but aren't PDFs now get a clear message instead of "Invalid PDF structure". For a web page saved as .pdf (some order or receipt pages download this way), it explains how to make a real PDF.
+- Sharper printing: pages now print at 600 dpi instead of 300. Very large pages, like posters and drawings, print at the highest resolution that fits, about 500 dpi for A3.
+- Fixed: if **Open…** failed on such a file while another PDF was showing, the old PDF stayed on screen and **Save** would have written it over the file that failed. The window now clears instead.
+
 ## 0.12.1 — 2026-12-02
 
 - Fixed: on Windows, a copy of the app in an admin-only folder like `C:\Program Files` offered **Update** and then failed with "Permission denied". It now offers **Download** and explains why. For one-click updates, keep the app in a folder of your own, such as `%LOCALAPPDATA%\Programs\Just Plain PDF`.
