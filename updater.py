@@ -1,0 +1,179 @@
+"""Checks GitHub for a newer release of Just Plain PDF and installs it.
+
+The app asks GitHub for the latest published release (the repo must be public
+for this to work without signing in). If its version is newer than
+version.py, the app offers to update:
+
+- Windows: the new .exe is downloaded next to the running one, the running
+  .exe is renamed out of the way (Windows allows renaming a running program),
+  the new one takes its place and is started.
+- Mac: the new app is downloaded and unzipped, and a small script waits for
+  this app to quit, swaps the new app into place and reopens it.
+
+When the app can't replace itself (running from source, an Intel Mac, or a
+folder it can't write to), it offers the download page instead.
+"""
+import json
+import os
+import platform
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+REPO = "justplainsean/just-plain-pdf"
+LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
+RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
+FROZEN = getattr(sys, "frozen", False)  # True in the built .exe / .app
+
+
+def parse_version(text):
+    """'v0.10.2' -> (0, 10, 2). Anything unreadable counts as (0,)."""
+    try:
+        return tuple(int(part) for part in text.strip().lstrip("vV").split("."))
+    except (ValueError, AttributeError):
+        return (0,)
+
+
+def _ssl_context():
+    # The packaged Mac app can't always find the system's certificates, so use
+    # certifi's bundle when it's there.
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
+def _open(url, timeout):
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "Just-Plain-PDF-updater",
+    })
+    return urllib.request.urlopen(req, timeout=timeout, context=_ssl_context())
+
+
+def _asset_suffix():
+    """The ending of this platform's download in a release, or None if there isn't one."""
+    if sys.platform == "win32":
+        return "-Windows.exe"
+    if sys.platform == "darwin" and platform.machine() == "arm64":
+        return "-Mac.zip"
+    return None
+
+
+def _install_target():
+    """What gets replaced: the .exe on Windows, the .app on a Mac. None if it can't be."""
+    if not FROZEN:
+        return None
+    exe = Path(sys.executable).resolve()
+    if sys.platform == "win32":
+        target = exe
+    elif sys.platform == "darwin":
+        target = exe.parents[2]  # .../Just Plain PDF.app/Contents/MacOS/Just Plain PDF
+        if target.suffix != ".app":
+            return None
+    else:
+        return None
+    return target if os.access(target.parent, os.W_OK) else None
+
+
+def check(current_version, timeout=10):
+    """Returns what the latest release offers compared with current_version.
+
+    {"available": bool, "version": "0.10.0", "notes": "...", "page": url,
+     "can_install": bool, "download_url": url or None}
+    Raises on network or GitHub errors.
+    """
+    with _open(LATEST_API, timeout) as resp:
+        release = json.load(resp)
+    latest = release.get("tag_name", "").lstrip("vV")
+    suffix = _asset_suffix()
+    asset = next((a for a in release.get("assets", [])
+                  if suffix and a.get("name", "").endswith(suffix)), None)
+    download_url = asset["browser_download_url"] if asset else None
+    return {
+        "available": parse_version(latest) > parse_version(current_version),
+        "version": latest,
+        "notes": release.get("body") or "",
+        "page": release.get("html_url") or RELEASES_PAGE,
+        "download_url": download_url,
+        "can_install": bool(download_url and _install_target()),
+    }
+
+
+def _download(url, dest, timeout=60):
+    with _open(url, timeout) as resp, open(dest, "wb") as f:
+        shutil.copyfileobj(resp, f, 1 << 20)
+
+
+def install(info, reopen=()):
+    """Downloads the update and starts the new version, which reopens `reopen` (PDF paths).
+
+    The caller must quit the app straight after this returns.
+    """
+    target = _install_target()
+    if not (target and info.get("download_url")):
+        raise RuntimeError("This copy of the app can't update itself.")
+    reopen = [p for p in reopen if p]
+    if sys.platform == "win32":
+        _install_windows(target, info["download_url"], reopen)
+    else:
+        _install_mac(target, info["download_url"], reopen)
+
+
+def _install_windows(exe, url, reopen):
+    new = exe.with_name(exe.stem + ".new.exe")
+    old = exe.with_name(exe.stem + ".old.exe")
+    _download(url, new)
+    if old.exists():
+        old.unlink()
+    os.replace(exe, old)  # a running .exe can be renamed, just not overwritten
+    try:
+        os.replace(new, exe)
+    except OSError:
+        os.replace(old, exe)  # put the original back
+        raise
+    env = dict(os.environ)
+    # Tell the new .exe it's a fresh start, not a child of this one.
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    subprocess.Popen([str(exe), *reopen], env=env, close_fds=True,
+                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+
+
+def _install_mac(app, url, reopen):
+    work = Path(tempfile.mkdtemp(prefix="just-plain-pdf-update-"))
+    archive = work / "update.zip"
+    _download(url, archive)
+    subprocess.run(["ditto", "-x", "-k", str(archive), str(work / "new")], check=True)
+    new_app = next((work / "new").glob("*.app"), None)
+    if not new_app:
+        raise RuntimeError("The download didn't contain the app.")
+    # Wait for this app to quit, swap the new one in (putting the old one back
+    # if that fails), then reopen it with the same PDFs.
+    script = """
+        while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+        app="$2"; new="$3"; work="$4"; shift 4
+        xattr -dr com.apple.quarantine "$new" 2>/dev/null
+        mv "$app" "$work/old.app" || exit 1
+        if mv "$new" "$app"; then rm -rf "$work/old.app"; else mv "$work/old.app" "$app"; fi
+        if [ $# -gt 0 ]; then open -a "$app" "$@"; else open "$app"; fi
+        rm -rf "$work"
+    """
+    subprocess.Popen(["/bin/sh", "-c", script, "sh", str(os.getpid()), str(app),
+                      str(new_app), str(work), *reopen],
+                     start_new_session=True, close_fds=True)
+
+
+def remove_leftovers():
+    """Deletes the previous .exe that a Windows update left behind. Safe to call any time."""
+    if FROZEN and sys.platform == "win32":
+        exe = Path(sys.executable).resolve()
+        for leftover in (exe.with_name(exe.stem + ".old.exe"), exe.with_name(exe.stem + ".new.exe")):
+            try:
+                leftover.unlink()
+            except OSError:
+                pass  # missing, or the old version hasn't quite exited yet
