@@ -15,7 +15,7 @@
 | `build_mac_app.sh` | Builds the Mac app and installs it in `/Applications`. Build files go in `~/Library/Caches/pdf-editor-build` so they stay out of OneDrive. |
 | `.github/workflows/build-windows.yml` | "Build apps" workflow: builds `Just Plain PDF.exe` (one file, no console window) and the Mac app twice, for Apple Silicon and for Intel (zipped). On a `v*` tag, or a manual run with **Publish** ticked, it publishes a GitHub Release with all three attached. |
 | `updater.py` | In-app updater: checks the latest GitHub Release, downloads this platform's file and swaps it in (see Updates below). |
-| `version.py` | The version number (currently **0.10.1**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
+| `version.py` | The version number (currently **0.11.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
 | `CHANGELOG.md` | Plain-English list of what changed in each version. |
 | `release_notes.py` | Pulls one version's section out of `CHANGELOG.md` for the release notes. |
 | `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`, `certifi` (HTTPS certificates for the updater in the packaged app). |
@@ -41,23 +41,22 @@
 - When the app can't replace itself (running from source, a release with no file for this computer, or a folder it can't write to), the button says **Download** and opens the release page instead.
 - The updater finds the downloads by their name endings; keep those names in the workflow. Windows takes `-Windows.exe`. An Intel Mac takes `-Mac-Intel.zip`. An Apple Silicon Mac takes `-Mac.zip`, falling back to `-Mac-Intel.zip` (it runs through Rosetta). It counts as Apple Silicon even when the Intel build is running under Rosetta (`sysctl.proc_translated`), so it moves to the native build when one exists.
 - 0.10.0's updater only knew `-Mac.zip` and only on Apple Silicon, so Intel Macs on 0.10.0 get **Download** instead of **Update**. Install the first release that has a `-Mac-Intel.zip` by hand once on an Intel Mac.
-- 0.10.1 (Windows only, at the user's request) is the first real test of in-app updating: Windows 0.10.0 → 0.10.1.
+- 0.10.1 (Windows only, at the user's request) was the first real test of in-app updating: the user confirmed Windows 0.10.0 → 0.10.1 worked (2026-12-02). Mac updating hasn't been tried for real yet.
 
 ## Current status (2026-11-08)
 
 - **Mac — working and in daily use.** `/Applications/Just Plain PDF.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All). PDFs open in a native window in about 2 seconds. The user confirmed it works.
 - **Windows — tested from source on a real PC.** Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `Just Plain PDF.exe` builds on GitHub Actions for every push to `main`.
-- **Repo:** private (the updater needs it public; see Updates), `justplainsean/just-plain-pdf` (renamed from `pdf-editor`; GitHub redirects the old name). The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
+- **Repo:** public (needed by the updater), `justplainsean/just-plain-pdf` (renamed from `pdf-editor`; GitHub redirects the old name). The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
 
 ## What's left to do
 
-1. **Make the repo public** (GitHub → repo Settings → Danger Zone → Change visibility), so the updater can see releases.
-2. **Test the updater for real once 0.10.0 is published:** install 0.10.0 by hand, then publish a 0.10.1 and check that Update works on both Mac and Windows. It was only tested in simulation.
-3. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
-4. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
-5. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → Just Plain PDF.exe → "Always".
-6. *Optional:* a Windows installer that registers the app as the default PDF handler.
-7. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
+1. **Test Mac updating for real:** install 0.11.0 by hand on the (Intel) Mac, then check that Update works for the next release. Windows updating is confirmed.
+2. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
+3. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
+4. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → Just Plain PDF.exe → "Always".
+5. *Optional:* a Windows installer that registers the app as the default PDF handler.
+6. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
 
 ## Decisions made
 
@@ -70,7 +69,7 @@
 - **Mac build files live outside OneDrive** so they don't sync.
 - **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo was renamed too, to `just-plain-pdf`. The OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
 - **Versioning (2026-11-25):** Mac and Windows share one version number, starting at **0.9.0** (1.0.0 once Windows is fully tested). Releases are published **only when the user says so**, not on every change.
-- **Form filling (2026-12-02):** fields in fillable PDFs are filled in directly on the page (no separate "fill mode"); a toast says when a PDF has fields. Creating new fields isn't supported.
+- **Form filling (2026-12-02):** fields in fillable PDFs are filled in directly on the page (no separate "fill mode"); a toast says when a PDF has fields, and fillable fields are highlighted light blue on screen (0.11.0, user's request). Creating new fields isn't supported.
 - **In-app updater (2026-12-02):** the app gets updates from the GitHub Releases of a **public** repo (the user chose to make it public instead of a separate downloads repo or putting a key in the app). It checks at startup, shows an Update bar and installs with one click; there's also a ⤓ "Check for updates" button. Mac releases are built on GitHub for both Apple Silicon and Intel (2026-12-02: the user has an Intel Mac and wants both to work), as two separate downloads rather than one universal app, because the GitHub-built Python isn't reliably universal.
 
 ## Notes for future work
@@ -78,7 +77,7 @@
 - After changing the user interface or the Python code, rebuild the Mac app (`build_mac_app.sh`) *and* push to `main` for a new Windows build.
 - The Windows workflow runs only on pushes to `main`. Pushes to other branches need a manual run (workflow_dispatch) or a merge into `main`.
 - **Rendering sharpness:** each page box is a whole number of CSS pixels and its canvas is exactly box × `devicePixelRatio`, drawn with a pdf.js `transform`; any mismatch makes the browser resample and blur the page. Printing rasterizes at `PRINT_DPI` (300) into PNG images.
-- **Fillable forms (0.10.1):** form fields are pdf.js widget annotations (`subtype === "Widget"`; this pdf.js build doesn't export `AnnotationType`). Pages with fields are drawn with `AnnotationMode.ENABLE_FORMS` and an `AnnotationLayer` of inputs on top, sized with the `--scale-factor` CSS variable and rotated with `data-main-rotation`. Values live in `pdf.annotationStorage`; editing one sets `formDirty`. Save runs `pdf.saveDocument()` (writes the values) before pdf-lib applies rotations. Print uses `AnnotationMode.ENABLE_STORAGE`. Links in the layer are ignored (`noLinks`) so clicks can't navigate the app window away. The R/Shift+R shortcuts don't fire while typing in a field.
+- **Fillable forms (0.10.1):** form fields are pdf.js widget annotations (`subtype === "Widget"`; this pdf.js build doesn't export `AnnotationType`). Pages with fields are drawn with `AnnotationMode.ENABLE_FORMS` and an `AnnotationLayer` of inputs on top, sized with the `--scale-factor` CSS variable and rotated with `data-main-rotation`. Values live in `pdf.annotationStorage`; editing one sets `formDirty`. Save runs `pdf.saveDocument()` (writes the values) before pdf-lib applies rotations. Print uses `AnnotationMode.ENABLE_STORAGE`. Fields are highlighted light blue (`--field-fill`) with `!important`, because pdf.js sets each field's background inline from the form (usually white); checkboxes and radios use `appearance: none` and are drawn with CSS so the highlight shows; read-only (disabled) fields aren't highlighted. Links in the layer are ignored (`noLinks`) so clicks can't navigate the app window away. The R/Shift+R shortcuts don't fire while typing in a field.
 - Don't name a function in `pdf_editor.html` after a built-in browser global (`print`, `open`, `close`, `find`…). A top-level function replaces `window.<name>`; that's what caused the Print loop.
 - The repo, `.git` included, syncs through OneDrive between the Mac and the PC. Don't run git on both machines at the same time; let OneDrive finish syncing first.
 - On Windows, git shows `Open Just Plain PDF.command`, `build_mac_app.sh` and `pdf_editor.py` as modified because Windows drops the executable flag. Don't commit that. `git config core.fileMode false` on the PC hides it.

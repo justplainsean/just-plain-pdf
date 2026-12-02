@@ -3,6 +3,11 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.11.0 — 2026-12-02
+
+- Fillable fields are highlighted in light blue, so it's easy to see what can be filled in. This includes checkboxes and radio buttons, and fields whose form sets them to white. Read-only fields aren't highlighted. The highlight is only on screen; it isn't printed or saved.
+- First release for both kinds of Mac: Apple Silicon (`-Mac.zip`) and Intel (`-Mac-Intel.zip`). On a Mac, install 0.11.0 by hand once; later versions arrive through the app.
+
 ## 0.10.1 — 2026-12-02
 
 - **Fill in PDF forms.** Text boxes, checkboxes, dropdowns and radio buttons in fillable PDFs can now be filled in. Save or Save As keeps what you typed, and Print prints it.
