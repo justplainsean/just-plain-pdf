@@ -6,6 +6,8 @@
 #  - Actions tab -> "Build apps" -> Run workflow on main, tick "Publish".
 #    This creates the tag (v + version.py) and the release itself.
 #  - Or push a tag like v0.9.0 (it must match version.py).
+# Untick "Include the Mac app" to publish Windows only (e.g. when GitHub has
+# no Mac build machine free).
 # Both create a GitHub Release with the Windows .exe and the Mac .zip attached
 # and the notes for that version from CHANGELOG.md. The app's updater
 # (updater.py) looks for those two files by name, so keep their names.
@@ -21,6 +23,10 @@ on:
         description: "Publish a GitHub Release for the version in version.py"
         type: boolean
         default: false
+      mac:
+        description: "Include the Mac app (untick to publish Windows only)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write  # needed to create releases
@@ -73,6 +79,8 @@ jobs:
           if-no-files-found: error
 
   mac:
+    # Skipped when "Include the Mac app" is unticked on a manual run.
+    if: github.event_name != 'workflow_dispatch' || inputs.mac
     runs-on: macos-latest  # Apple Silicon
     steps:
       - uses: actions/checkout@v4
@@ -100,7 +108,12 @@ jobs:
 
   release:
     needs: [windows, mac]
-    if: github.ref_type == 'tag' || inputs.publish
+    # Publishes even when the Mac build was skipped (Windows only), but not
+    # when it was attempted and failed.
+    if: >-
+      always() && (github.ref_type == 'tag' || inputs.publish)
+      && needs.windows.result == 'success'
+      && (needs.mac.result == 'success' || needs.mac.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -121,7 +134,8 @@ jobs:
           fi
           python3 release_notes.py "$VERSION" > notes.md
           # --target creates the tag on this commit if it doesn't exist yet.
-          gh release create "v$VERSION" \
-            "downloads/Just-Plain-PDF-$VERSION-Windows.exe" \
-            "downloads/Just-Plain-PDF-$VERSION-Mac.zip" \
+          files=("downloads/Just-Plain-PDF-$VERSION-Windows.exe")
+          mac="downloads/Just-Plain-PDF-$VERSION-Mac.zip"
+          if [[ -f "$mac" ]]; then files+=("$mac"); fi
+          gh release create "v$VERSION" "${files[@]}" \
             --target "$GITHUB_SHA" --title "Just Plain PDF $VERSION" --notes-file notes.md
