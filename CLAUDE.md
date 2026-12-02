@@ -16,7 +16,7 @@
 | `.github/workflows/build-windows.yml` | "Build apps" workflow: builds `Just Plain PDF.exe` (one file, no console window) and the Mac app twice, for Apple Silicon and for Intel (zipped). On a `v*` tag, or a manual run with **Publish** ticked, it publishes a GitHub Release with all three attached. |
 | `updater.py` | In-app updater: checks the latest GitHub Release, downloads this platform's file and swaps it in (see Updates below). |
 | `icons/` | App icons from the user: `JustPlainPDF.ico` (Windows, 16–256 px, embedded in the `.exe` with `--icon`; pywebview uses the `.exe`'s icon for the window and taskbar) and `JustPlainPDF.icns` (Mac, 32–1024 px, `icon=` in `pdf_editor_mac.spec`). |
-| `version.py` | The version number (currently **0.12.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
+| `version.py` | The version number (currently **0.12.1**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
 | `CHANGELOG.md` | Plain-English list of what changed in each version. |
 | `release_notes.py` | Pulls one version's section out of `CHANGELOG.md` for the release notes. |
 | `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`, `certifi` (HTTPS certificates for the updater in the packaged app). |
@@ -39,7 +39,8 @@
 - The app checks `https://api.github.com/repos/justplainsean/just-plain-pdf/releases/latest` 1.5 s after a window opens (once per run, shared by all windows), and again when the ⤓ button is clicked. If the release is newer than `version.py`, a bar offers **What's new / Later / Update**. "Later" hides it until the next launch.
 - **This needs the repo to be public.** GitHub hides a private repo's releases from anyone not signed in, so the check fails quietly.
 - **Update** is refused while there are unsaved changes. On Windows, the new `.exe` is downloaded next to the running one, the running one is renamed `… .old.exe`, the new one takes its place and is started with the open PDFs (`PYINSTALLER_RESET_ENVIRONMENT=1`), and `.old.exe` is deleted on the next launch. On a Mac, the new `.app` is downloaded and unzipped, and a detached shell script waits for the app to quit, swaps the bundle in `/Applications` (restoring the old one if the move fails) and reopens it with the same PDFs.
-- When the app can't replace itself (running from source, a release with no file for this computer, or a folder it can't write to), the button says **Download** and opens the release page instead.
+- When the app can't replace itself (running from source, a release with no file for this computer, or a folder it can't write to), the button says **Download** and opens the release page instead. For a read-only folder the bar also names it (`blocked_folder`).
+- **Folder check:** `_can_write()` actually creates and deletes a temp file. `os.access(W_OK)` is useless on Windows (it ignores folder ACLs), which made 0.10.0–0.12.0 offer Update from `C:\Program Files` and fail with `[Errno 13] Permission denied` (user report, 2026-12-02). Updating there would need a UAC-elevated helper; not built. Recommended Windows location: `%LOCALAPPDATA%\Programs\Just Plain PDF\Just Plain PDF.exe` (no admin needed, standard for per-user apps). The user moved their copy out of Program Files into their user folder, renamed it `Just Plain PDF.exe` and deleted the old copy (2026-12-02).
 - The updater finds the downloads by their name endings; keep those names in the workflow. Windows takes `-Windows.exe`. An Intel Mac takes `-Mac-Intel.zip`. An Apple Silicon Mac takes `-Mac.zip`, falling back to `-Mac-Intel.zip` (it runs through Rosetta). It counts as Apple Silicon even when the Intel build is running under Rosetta (`sysctl.proc_translated`), so it moves to the native build when one exists.
 - 0.10.0's updater only knew `-Mac.zip` and only on Apple Silicon, so Intel Macs on 0.10.0 get **Download** instead of **Update**. Install the first release that has a `-Mac-Intel.zip` by hand once on an Intel Mac.
 - 0.10.1 (Windows only, at the user's request) was the first real test of in-app updating: the user confirmed Windows 0.10.0 → 0.10.1 worked (2026-12-02). Mac updating hasn't been tried for real yet.
@@ -56,7 +57,7 @@
 2. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
 3. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
 4. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → Just Plain PDF.exe → "Always".
-5. *Optional:* a Windows installer that registers the app as the default PDF handler.
+5. *Optional:* a Windows installer that puts the app in `%LOCALAPPDATA%\Programs` and registers it as the default PDF handler (or updates in Program Files via a UAC prompt).
 6. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
 
 ## Decisions made

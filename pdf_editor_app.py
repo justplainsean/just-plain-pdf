@@ -111,6 +111,9 @@ class Api:
             return {"error": "Save or undo your changes first, then click Update again."}
         try:
             updater.install(info, reopen=[a._path for a in apis])
+        except PermissionError:
+            return {"error": "Couldn't install the update: the app's folder can't be changed without "
+                             "administrator permission. Click Download to get it from the release page."}
         except Exception as e:
             return {"error": f"Couldn't install the update ({e})."}
         # Quit so the new version can take over. Give the page a moment to get this reply first.

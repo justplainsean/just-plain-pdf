@@ -540,7 +540,8 @@ async function checkForUpdate(manual) {
     if (manual) toast(`You have the latest version (${res.current}).`);
     return;
   }
-  $("updateText").textContent = `Just Plain PDF ${res.version} is available. You have ${res.current}.`;
+  $("updateText").textContent = `Just Plain PDF ${res.version} is available. You have ${res.current}.` +
+    (res.blocked_folder ? ` This copy is in a folder it can't update itself in (${res.blocked_folder}), so download it instead.` : "");
   // When the app can't replace itself, the button opens the download page instead.
   $("updateInstall").textContent = res.can_install ? "Update" : "Download";
   $("updateInstall").dataset.mode = res.can_install ? "install" : "page";
