@@ -3,7 +3,7 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
-## 0.12.3 — not yet published
+## 0.12.3 — 2026-12-02
 
 - **Fixed: saving a rotation in a protected PDF damaged the file.** "Protected" here means the kind that opens without a password but restricts editing, common for statements and official forms. The app showed "Save failed", but the broken version had already replaced the original. Rotations in protected PDFs are now refused with an explanation, and the file is left alone. Filling in forms in them still works.
 - New safety check: before saving, the app makes sure the new version opens correctly and has every page. If not, nothing is written and the original stays as it was.

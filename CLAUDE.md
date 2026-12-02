@@ -47,7 +47,7 @@
 
 ## Current status (2026-12-02)
 
-- **Latest published version: 0.12.2** (0.12.3 ready, not yet published; it fixes a file-damaging bug, so publish it soon) (Windows, Apple Silicon Mac, Intel Mac). In-app updating works on both platforms.
+- **Latest published version: 0.12.3** (Windows, Apple Silicon Mac, Intel Mac). In-app updating works on both platforms.
 - **Mac (Intel) — working and in daily use.** `/Applications/Just Plain PDF.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All), installed from the GitHub release and kept current by the in-app updater. Closing the last window quits the app completely (user, 2026-12-02).
 - **Windows — in daily use.** The user runs the released `.exe` from their user folder (moved out of Program Files so it can update itself) and has made it the default PDF app. The real Open and Save As dialogs and printing work (user, 2026-12-02); print sharpness still being checked (see What's left). Earlier, tested from source on a real PC: Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `Just Plain PDF.exe` builds on GitHub Actions for every push to `main`.
 - **Repo:** public (needed by the updater), `justplainsean/just-plain-pdf` (renamed from `pdf-editor`; GitHub redirects the old name). The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
