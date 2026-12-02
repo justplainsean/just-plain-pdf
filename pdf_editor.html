@@ -229,7 +229,7 @@ function toast(msg, isError = false) {
   t.textContent = msg;
   t.className = "show" + (isError ? " error" : "");
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.className = ""), isError ? 5000 : 2200);
+  toast.timer = setTimeout(() => (t.className = ""), isError ? (msg.length > 80 ? 10000 : 5000) : 2200);
 }
 
 const isDirty = () => formDirty || rot.some(r => r % 360 !== 0);
@@ -244,7 +244,7 @@ function setEnabled(on) {
 }
 
 function showEmpty() {
-  pdf = null; pages = []; rot = [];
+  pdf = null; pages = []; rot = []; forms = []; fieldObjects = null; formDirty = false;
   setEnabled(false);
   $("fileName").textContent = "";
   $("status").textContent = "";
@@ -264,6 +264,7 @@ async function load({ keepView = false } = {}) {
   const info = await backend.info();
   if (!info.path) return showEmpty();
   bytes = await backend.readFile();
+  notPdfCheck(bytes);
   if (pdf) pdf.destroy();
   pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
   pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, i) => pdf.getPage(i + 1)));
@@ -282,6 +283,21 @@ async function load({ keepView = false } = {}) {
   if (!keepView) { current = 0; fitWidth(false); }
   layout(!keepView);
   if (!keepView && fieldObjects) toast("This PDF has fillable fields. Click a field to fill it in.");
+}
+
+// A real PDF starts with "%PDF-" (allowed anywhere in the first 1 KB). Explain
+// files that only have a .pdf name, instead of pdf.js's "Invalid PDF structure".
+function notPdfCheck(data) {
+  const head = new TextDecoder("latin1").decode(data.subarray(0, 1024));
+  if (head.includes("%PDF-")) return;
+  const start = head.replace(/^\uFEFF|^\u00EF\u00BB\u00BF/, "").trimStart().slice(0, 100).toLowerCase();
+  let kind = "";
+  if (!data.length) kind = " It's empty.";
+  else if (start.startsWith("<!doctype html") || start.startsWith("<html") || start.startsWith("<"))
+    kind = " It's a web page (HTML) saved with a .pdf name. Open it in a web browser and use Print → Save as PDF to make a real PDF.";
+  else if (start.startsWith("pk")) kind = " It looks like a ZIP or Office file.";
+  else if (start.startsWith("\u00ff\u00d8") || start.startsWith("\u0089png")) kind = " It's a picture, not a PDF.";
+  throw new Error("this file isn't really a PDF." + kind);
 }
 
 function viewport(i, scale) {
@@ -314,7 +330,10 @@ function layout(toTop = false) {
   if (observer) observer.disconnect();
   viewer.innerHTML = "";
   observer = new IntersectionObserver(entries => {
-    for (const e of entries) if (e.isIntersecting) renderPage(e.target, g);
+    for (const e of entries) if (e.isIntersecting) renderPage(e.target, g).catch(err => {
+      // A reload or re-layout cancels drawings in progress; that's expected.
+      if (err?.name !== "RenderingCancelledException" && g === gen) console.error(err);
+    });
   }, { root: viewer, rootMargin: "600px 0px" });
   pages.forEach((_, i) => {
     const size = pageSize(i);
@@ -498,6 +517,9 @@ async function openFile() {
     if (info.path && info.path !== before) await load();
     else if (info.path && isDirty()) await load();
   } catch (e) {
+    // The app has already switched to the new file, so don't leave the old PDF on
+    // screen: Save would write it over the file that failed to open.
+    showEmpty();
     toast("Couldn't open: " + e.message, true);
   }
 }

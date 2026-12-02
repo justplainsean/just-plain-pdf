@@ -16,7 +16,7 @@
 | `.github/workflows/build-windows.yml` | "Build apps" workflow: builds `Just Plain PDF.exe` (one file, no console window) and the Mac app twice, for Apple Silicon and for Intel (zipped). On a `v*` tag, or a manual run with **Publish** ticked, it publishes a GitHub Release with all three attached. |
 | `updater.py` | In-app updater: checks the latest GitHub Release, downloads this platform's file and swaps it in (see Updates below). |
 | `icons/` | App icons from the user: `JustPlainPDF.ico` (Windows, 16–256 px, embedded in the `.exe` with `--icon`; pywebview uses the `.exe`'s icon for the window and taskbar) and `JustPlainPDF.icns` (Mac, 32–1024 px, `icon=` in `pdf_editor_mac.spec`). |
-| `version.py` | The version number (currently **0.12.1**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
+| `version.py` | The version number (currently **0.12.2**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
 | `CHANGELOG.md` | Plain-English list of what changed in each version. |
 | `release_notes.py` | Pulls one version's section out of `CHANGELOG.md` for the release notes. |
 | `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`, `certifi` (HTTPS certificates for the updater in the packaged app). |
@@ -47,18 +47,16 @@
 
 ## Current status (2026-12-02)
 
-- **Latest published version: 0.12.1** (Windows, Apple Silicon Mac, Intel Mac). In-app updating works on both platforms.
-- **Mac (Intel) — working and in daily use.** `/Applications/Just Plain PDF.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All), installed from the GitHub release and kept current by the in-app updater.
-- **Windows** — the user runs the released `.exe` from their user folder (moved out of Program Files so it can update itself). Earlier, tested from source on a real PC: Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `Just Plain PDF.exe` builds on GitHub Actions for every push to `main`.
+- **Latest published version: 0.12.1** (0.12.2 ready, not yet published) (Windows, Apple Silicon Mac, Intel Mac). In-app updating works on both platforms.
+- **Mac (Intel) — working and in daily use.** `/Applications/Just Plain PDF.app` is the default PDF reader (set via Finder → Get Info → Open with → Change All), installed from the GitHub release and kept current by the in-app updater. Closing the last window quits the app completely (user, 2026-12-02).
+- **Windows — in daily use.** The user runs the released `.exe` from their user folder (moved out of Program Files so it can update itself) and has made it the default PDF app. The real Open and Save As dialogs work (user, 2026-12-02). Earlier, tested from source on a real PC: Opening, rotating (one page and all), zoom, Save, Save As, Open… and the unsaved-changes prompt all work. Testing found Print stuck in an endless loop; that was fixed in PR #1 (on Mac too). The native open/save dialogs were stubbed out, and nothing was sent to a printer. `Just Plain PDF.exe` builds on GitHub Actions for every push to `main`.
 - **Repo:** public (needed by the updater), `justplainsean/just-plain-pdf` (renamed from `pdf-editor`; GitHub redirects the old name). The working copy is in OneDrive: `~/Library/CloudStorage/OneDrive-Personal/PDF Editor` on the Mac, synced to `C:\Users\seven\OneDrive\PDF Editor` on the Windows PC, `.git` folder included.
 
 ## What's left to do
 
-1. **Finish Windows testing with the downloaded `.exe`:** the real Open and Save As dialogs, and an actual print.
-2. **Check whether the Mac app quits after its last window closes.** Earlier notes said it quits about 10 seconds later, but nothing in the code does that.
-3. **Make it the default on Windows.** Do this by hand for now: right-click a PDF → Open with → Choose another app → Just Plain PDF.exe → "Always".
-4. *Optional:* a Windows installer that puts the app in `%LOCALAPPDATA%\Programs` and registers it as the default PDF handler (or updates in Program Files via a UAC prompt).
-5. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
+1. **Print a page for real on Windows** (the one Windows check not yet confirmed).
+2. *Optional:* a Windows installer that puts the app in `%LOCALAPPDATA%\Programs` and registers it as the default PDF handler (or updates in Program Files via a UAC prompt).
+3. *Optional:* code-sign the `.exe` to remove the SmartScreen "Windows protected your PC" warning. This needs a paid certificate.
 
 ## Decisions made
 
@@ -82,6 +80,7 @@
 - The Windows workflow runs only on pushes to `main`. Pushes to other branches need a manual run (workflow_dispatch) or a merge into `main`.
 - **Rendering sharpness:** each page box is a whole number of CSS pixels and its canvas is exactly box × `devicePixelRatio`, drawn with a pdf.js `transform`; any mismatch makes the browser resample and blur the page. Printing rasterizes at `PRINT_DPI` (300) into PNG images.
 - **Fillable forms (0.10.1):** form fields are pdf.js widget annotations (`subtype === "Widget"`; this pdf.js build doesn't export `AnnotationType`). Pages with fields are drawn with `AnnotationMode.ENABLE_FORMS` and an `AnnotationLayer` of inputs on top, sized with the `--scale-factor` CSS variable and rotated with `data-main-rotation`. Values live in `pdf.annotationStorage`; editing one sets `formDirty`. Save runs `pdf.saveDocument()` (writes the values) before pdf-lib applies rotations. Print uses `AnnotationMode.ENABLE_STORAGE`. Fields are highlighted light blue (`--field-fill`) with `!important`, because pdf.js sets each field's background inline from the form (usually white); checkboxes and radios use `appearance: none` and are drawn with CSS so the highlight shows; read-only (disabled) fields aren't highlighted. Links in the layer are ignored (`noLinks`) so clicks can't navigate the app window away. The R/Shift+R shortcuts don't fire while typing in a field.
+- **Non-PDF files:** `notPdfCheck()` looks for `%PDF-` in the first 1 KB before pdf.js parses the file and names the likely real type (HTML page, empty, ZIP/Office, image). A user's Namecheap order "PDF" was really a saved HTML page (2026-12-02). When loading fails, the window goes back to the empty screen (`showEmpty()`, which also clears form state), so Save can't write the previous PDF over the file that failed. `RenderingCancelledException` from renders cut short by a reload is expected and swallowed.
 - Don't name a function in `pdf_editor.html` after a built-in browser global (`print`, `open`, `close`, `find`…). A top-level function replaces `window.<name>`; that's what caused the Print loop.
 - The repo, `.git` included, syncs through OneDrive between the Mac and the PC. Don't run git on both machines at the same time; let OneDrive finish syncing first.
 - On Windows, git shows `Open Just Plain PDF.command`, `build_mac_app.sh` and `pdf_editor.py` as modified because Windows drops the executable flag. Don't commit that. `git config core.fileMode false` on the PC hides it.
