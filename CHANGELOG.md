@@ -3,6 +3,11 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.13.0 — not yet published
+
+- **Windows installer:** `Just-Plain-PDF-0.13.0-Windows-Setup.exe`. It needs no admin rights. It installs the app in `%LOCALAPPDATA%\Programs\Just Plain PDF`, where one-click updates work, and adds a Start menu entry (and a desktop shortcut if you tick it). The app gets an uninstaller in Settings → Apps and is listed as a PDF app in **Open with** and **Default apps**. On its last page, the installer offers to open Settings so you can make it the default PDF app; Windows requires you to confirm that yourself. The plain `.exe` is still published as well.
+- After an in-app update, Settings → Apps shows the new version number for a copy that was installed with the installer.
+
 ## 0.12.3 — 2026-12-02
 
 - **Fixed: saving a rotation in a protected PDF damaged the file.** "Protected" here means the kind that opens without a password but restricts editing, common for statements and official forms. The app showed "Save failed", but the broken version had already replaced the original. Rotations in protected PDFs are now refused with an explanation, and the file is left alone. Filling in forms in them still works.

@@ -202,6 +202,7 @@ def main():
     path = os.path.abspath(args[0]) if args and os.path.isfile(args[0]) else None
 
     updater.remove_leftovers()
+    updater.note_installed_version(__version__)
     if sys.platform == "darwin":
         install_mac_open_handler()
     open_window(path)
