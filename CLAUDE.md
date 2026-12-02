@@ -13,9 +13,9 @@
 | `Open Just Plain PDF.command` | Double-click launcher for the browser version (Mac). |
 | `pdf_editor_mac.spec` | PyInstaller spec for `Just Plain PDF.app` (registers it as a PDF handler). |
 | `build_mac_app.sh` | Builds the Mac app and installs it in `/Applications`. Build files go in `~/Library/Caches/pdf-editor-build` so they stay out of OneDrive. |
-| `.github/workflows/build-windows.yml` | "Build apps" workflow: builds `Just Plain PDF.exe` (one file, no console window) and the Mac app (Apple Silicon, zipped). On a `v*` tag, or a manual run with **Publish** ticked, it publishes a GitHub Release with both attached. |
+| `.github/workflows/build-windows.yml` | "Build apps" workflow: builds `Just Plain PDF.exe` (one file, no console window) and the Mac app twice, for Apple Silicon and for Intel (zipped). On a `v*` tag, or a manual run with **Publish** ticked, it publishes a GitHub Release with all three attached. |
 | `updater.py` | In-app updater: checks the latest GitHub Release, downloads this platform's file and swaps it in (see Updates below). |
-| `version.py` | The version number (currently **0.10.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
+| `version.py` | The version number (currently **0.11.0**), the one place it's set. Shown in the window title; used for the Mac app's version and GitHub Releases. |
 | `CHANGELOG.md` | Plain-English list of what changed in each version. |
 | `release_notes.py` | Pulls one version's section out of `CHANGELOG.md` for the release notes. |
 | `requirements.txt` | `pywebview==6.2.1`, `pyinstaller>=6.10,<7`, `certifi` (HTTPS certificates for the updater in the packaged app). |
@@ -29,17 +29,18 @@
 
 - The version lives in `version.py` and uses three numbers. A bug fix goes 0.9.0 → 0.9.1, a new feature 0.9.0 → 0.10.0, and a big overhaul goes to the next major number (e.g. 1.0.0).
 - **Only publish when the user says so.** Between releases, add each change to `CHANGELOG.md` under the current version's section, marked *not yet published*. After a version has been published, the first new change bumps `version.py` and starts a new *not yet published* section.
-- **To publish** (only on the user's say-so): make sure everything is merged into `main`. Replace "not yet published" in the CHANGELOG heading with the date, commit, then publish one of two ways. Either run the "Build apps" workflow on `main` with **Publish** ticked (from the Actions tab, or via the GitHub `actions_run_trigger` tool with input `publish: true`; this is the only way from a cloud session, which can't push tags), or tag `main` with `v<version>` (`git tag v0.9.0 origin/main && git push origin v0.9.0`). The workflow checks that the tag matches `version.py`, builds both apps, and creates a GitHub Release named "Just Plain PDF <version>" with `Just-Plain-PDF-<version>-Windows.exe`, `Just-Plain-PDF-<version>-Mac.zip` and that version's changelog notes.
+- **To publish** (only on the user's say-so): make sure everything is merged into `main`. Replace "not yet published" in the CHANGELOG heading with the date, commit, then publish one of two ways. Either run the "Build apps" workflow on `main` with **Publish** ticked (from the Actions tab, or via the GitHub `actions_run_trigger` tool with input `publish: true`; this is the only way from a cloud session, which can't push tags), or tag `main` with `v<version>` (`git tag v0.9.0 origin/main && git push origin v0.9.0`). The workflow checks that the tag matches `version.py`, builds both apps, and creates a GitHub Release named "Just Plain PDF <version>" with `Just-Plain-PDF-<version>-Windows.exe`, `Just-Plain-PDF-<version>-Mac.zip` (Apple Silicon), `Just-Plain-PDF-<version>-Mac-Intel.zip` and that version's changelog notes.
 - 0.9.0 was published on 2026-11-28 (Windows `.exe` only).
-- A manual run has an **Include the Mac app** checkbox. Untick it to publish Windows only. 0.10.0 was published that way because GitHub's Apple Silicon build machines were busy ("job was not acquired by Runner"). If the Mac build is attempted and fails, nothing is published.
+- A manual run has an **Include the Mac app** checkbox. Untick it to publish Windows only. 0.10.0 (2026-12-02) was published that way because GitHub's Apple Silicon build machines were busy ("job was not acquired by Runner"). Since 0.11.0, a Mac build that fails is left out with a warning and the release still goes out; only a failed Windows build stops it. If a Mac build is missing from a release, it can be built on a Mac of the same kind (`build_mac_app.sh`, then `ditto -c -k --keepParent "/Applications/Just Plain PDF.app" Just-Plain-PDF-<version>-Mac-Intel.zip`, or `-Mac.zip` on Apple Silicon) and attached to the release by hand.
 
 ## Updates
 
 - The app checks `https://api.github.com/repos/justplainsean/just-plain-pdf/releases/latest` 1.5 s after a window opens (once per run, shared by all windows), and again when the ⤓ button is clicked. If the release is newer than `version.py`, a bar offers **What's new / Later / Update**. "Later" hides it until the next launch.
 - **This needs the repo to be public.** GitHub hides a private repo's releases from anyone not signed in, so the check fails quietly.
 - **Update** is refused while there are unsaved changes. On Windows, the new `.exe` is downloaded next to the running one, the running one is renamed `… .old.exe`, the new one takes its place and is started with the open PDFs (`PYINSTALLER_RESET_ENVIRONMENT=1`), and `.old.exe` is deleted on the next launch. On a Mac, the new `.app` is downloaded and unzipped, and a detached shell script waits for the app to quit, swaps the bundle in `/Applications` (restoring the old one if the move fails) and reopens it with the same PDFs.
-- When the app can't replace itself (running from source, an Intel Mac, or a folder it can't write to), the button says **Download** and opens the release page instead.
-- The updater finds the downloads by their name endings, `-Windows.exe` and `-Mac.zip`; keep those names in the workflow.
+- When the app can't replace itself (running from source, a release with no file for this computer, or a folder it can't write to), the button says **Download** and opens the release page instead.
+- The updater finds the downloads by their name endings; keep those names in the workflow. Windows takes `-Windows.exe`. An Intel Mac takes `-Mac-Intel.zip`. An Apple Silicon Mac takes `-Mac.zip`, falling back to `-Mac-Intel.zip` (it runs through Rosetta). It counts as Apple Silicon even when the Intel build is running under Rosetta (`sysctl.proc_translated`), so it moves to the native build when one exists.
+- 0.10.0's updater only knew `-Mac.zip` and only on Apple Silicon, so Intel Macs on 0.10.0 get **Download** instead of **Update** for 0.11.0. Install 0.11.0 by hand once on an Intel Mac.
 
 ## Current status (2026-11-08)
 
@@ -68,7 +69,7 @@
 - **Mac build files live outside OneDrive** so they don't sync.
 - **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo was renamed too, to `just-plain-pdf`. The OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
 - **Versioning (2026-11-25):** Mac and Windows share one version number, starting at **0.9.0** (1.0.0 once Windows is fully tested). Releases are published **only when the user says so**, not on every change.
-- **In-app updater (2026-12-02):** the app gets updates from the GitHub Releases of a **public** repo (the user chose to make it public instead of a separate downloads repo or putting a key in the app). It checks at startup, shows an Update bar and installs with one click; there's also a ⤓ "Check for updates" button. Mac releases are built on GitHub for Apple Silicon only.
+- **In-app updater (2026-12-02):** the app gets updates from the GitHub Releases of a **public** repo (the user chose to make it public instead of a separate downloads repo or putting a key in the app). It checks at startup, shows an Update bar and installs with one click; there's also a ⤓ "Check for updates" button. Mac releases are built on GitHub for both Apple Silicon and Intel (2026-12-02: the user has an Intel Mac and wants both to work), as two separate downloads rather than one universal app, because the GitHub-built Python isn't reliably universal.
 
 ## Notes for future work
 

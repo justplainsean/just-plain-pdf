@@ -7,11 +7,11 @@ version.py, the app offers to update:
 - Windows: the new .exe is downloaded next to the running one, the running
   .exe is renamed out of the way (Windows allows renaming a running program),
   the new one takes its place and is started.
-- Mac: the new app is downloaded and unzipped, and a small script waits for
+- Mac: the new app (Apple Silicon or Intel, whichever suits this Mac) is downloaded and unzipped, and a small script waits for
   this app to quit, swaps the new app into place and reopens it.
 
-When the app can't replace itself (running from source, an Intel Mac, or a
-folder it can't write to), it offers the download page instead.
+When the app can't replace itself (running from source, a release without a
+file for this computer, or a folder it can't write to), it offers the download page instead.
 """
 import json
 import os
@@ -56,13 +56,28 @@ def _open(url, timeout):
     return urllib.request.urlopen(req, timeout=timeout, context=_ssl_context())
 
 
-def _asset_suffix():
-    """The ending of this platform's download in a release, or None if there isn't one."""
+def _apple_silicon():
+    """True on an Apple Silicon Mac, even when this copy is the Intel build running under Rosetta."""
+    if platform.machine() == "arm64":
+        return True
+    try:
+        out = subprocess.run(["sysctl", "-n", "sysctl.proc_translated"],
+                             capture_output=True, text=True, timeout=5).stdout
+        return out.strip() == "1"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _asset_suffixes():
+    """Endings of the downloads in a release that suit this computer, best first."""
     if sys.platform == "win32":
-        return "-Windows.exe"
-    if sys.platform == "darwin" and platform.machine() == "arm64":
-        return "-Mac.zip"
-    return None
+        return ["-Windows.exe"]
+    if sys.platform == "darwin":
+        if _apple_silicon():
+            # The Intel build also runs on Apple Silicon (through Rosetta), so it's the fallback.
+            return ["-Mac.zip", "-Mac-Intel.zip"]
+        return ["-Mac-Intel.zip"]
+    return []
 
 
 def _install_target():
@@ -91,9 +106,9 @@ def check(current_version, timeout=10):
     with _open(LATEST_API, timeout) as resp:
         release = json.load(resp)
     latest = release.get("tag_name", "").lstrip("vV")
-    suffix = _asset_suffix()
-    asset = next((a for a in release.get("assets", [])
-                  if suffix and a.get("name", "").endswith(suffix)), None)
+    assets = release.get("assets", [])
+    asset = next((a for suffix in _asset_suffixes() for a in assets
+                  if a.get("name", "").endswith(suffix)), None)
     download_url = asset["browser_download_url"] if asset else None
     return {
         "available": parse_version(latest) > parse_version(current_version),
