@@ -65,6 +65,7 @@
 - **Bundle JS libraries in `vendor/`** instead of loading them from a CDN, so the app works offline.
 - **Save overwrites the original. Save As writes a copy and switches editing to the copy;** the original is left untouched.
 - **Build Windows on GitHub Actions** because the user has no Windows build machine. It builds a single `--onefile --windowed` exe.
+- **The Mac app is unsigned too** (no $99/year Apple Developer account). A Mac download opened by hand is blocked with "Apple could not verify … is free of malware"; the fix is System Settings → Privacy & Security → **Open Anyway** (or `xattr -dr com.apple.quarantine "/Applications/Just Plain PDF.app"`). Right-click → Open no longer works on current macOS. In-app updates don't hit this: `updater.py` downloads with urllib, which adds no quarantine flag, and also strips it. The user hit this on the Intel Mac with 0.11.0 (2026-12-02).
 - **The `.exe` is unsigned for now.** A certificate costs money, and the SmartScreen warning can be bypassed with More info → Run anyway.
 - **Mac build files live outside OneDrive** so they don't sync.
 - **Renamed to "Just Plain PDF"** for everything people see: window titles, the Mac app, the `.exe` and the download. The repo was renamed too, to `just-plain-pdf`. The OneDrive folder, the `.py`/`.html` file names and the Mac bundle ID (`com.justplainsean.pdfeditor`) keep the old name, so the default-app setting and existing links keep working. `build_mac_app.sh` removes the old `/Applications/PDF Editor.app`.
