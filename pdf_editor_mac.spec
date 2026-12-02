@@ -14,6 +14,7 @@ coll = COLLECT(exe, a.binaries, a.datas, name="Just Plain PDF")
 app = BUNDLE(
     coll,
     name="Just Plain PDF.app",
+    icon="icons/JustPlainPDF.icns",
     # Same ID as before (from when the app was called PDF Editor), so macOS keeps it as your default PDF app.
     bundle_identifier="com.justplainsean.pdfeditor",
     version=VERSION,

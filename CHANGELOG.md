@@ -3,6 +3,11 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.12.0 — 2026-12-02
+
+- The app has its own icon on Windows (the `.exe`, the window's title bar and the taskbar) and on the Mac (Finder, the Dock and Launchpad).
+- After an update on the Mac, Finder and the Dock show the new icon straight away.
+
 ## 0.11.0 — 2026-12-02
 
 - Fillable fields are highlighted in light blue, so it's easy to see what can be filled in. This includes checkboxes and radio buttons, and fields whose form sets them to white. Read-only fields aren't highlighted. The highlight is only on screen; it isn't printed or saved.
