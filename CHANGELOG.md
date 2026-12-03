@@ -3,7 +3,7 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
-## 0.13.0 — not yet published
+## 0.13.0 — 2026-12-03
 
 - **Windows installer:** `Just-Plain-PDF-0.13.0-Windows-Setup.exe`. It needs no admin rights. It installs the app in `%LOCALAPPDATA%\Programs\Just Plain PDF`, where one-click updates work, and adds a Start menu entry (and a desktop shortcut if you tick it). The app gets an uninstaller in Settings → Apps and is listed as a PDF app in **Open with** and **Default apps**. On its last page, the installer offers to open Settings so you can make it the default PDF app; Windows requires you to confirm that yourself. The plain `.exe` is still published as well.
 - After an in-app update, Settings → Apps shows the new version number for a copy that was installed with the installer.
