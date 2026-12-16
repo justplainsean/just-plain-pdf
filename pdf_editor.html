@@ -48,7 +48,8 @@
   #zoomLabel { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
   #fileName { font-weight: 600; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #status { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #dirty { color: #d9822b; font-weight: 600; display: none; }
+  /* Hidden, not removed, so the toolbar keeps its width and doesn't rewrap when it shows. */
+  #dirty { color: #d9822b; font-weight: 600; visibility: hidden; }
   #viewer { flex: 1; overflow: auto; padding: 24px 16px; }
   .page {
     position: relative; margin: 0 auto 20px; background: #fff;
@@ -121,7 +122,8 @@
   .swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--bar); }
   .swatch.on { outline: 2px solid var(--accent); outline-offset: 1px; }
   #tColor { width: 30px; height: 28px; padding: 0; border: none; background: none; cursor: pointer; }
-  #textHint { color: var(--muted); }
+  /* One line, so the bar (and the pages below it) don't jump as the hint changes. */
+  #textHint { color: var(--muted); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .page { user-select: none; -webkit-user-select: none; }
   /* Added text, drawn on top of the page until it's saved into it. Positioned and
      sized in screen pixels from PDF points; rotated when the page has been turned since. */
@@ -132,6 +134,13 @@
     cursor: move; outline: 1px dashed rgba(47, 111, 237, .6); white-space: pre;
   }
   .tbox.selected { outline: 1.5px solid #2f6fed; }
+  /* A fill-in field for someone else: an empty, fillable box once saved. */
+  .tbox.field { background: rgba(219, 233, 255, .75) !important; outline: 1px solid #7da2e8; overflow: hidden; }
+  .tbox.field.selected { outline: 1.5px solid #2f6fed; overflow: visible; }
+  .tbox.field .flabel {
+    pointer-events: none; font: 11px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #4a6fb5; white-space: nowrap; overflow: hidden;
+  }
   .tbox.editing { cursor: text; }
   .tbox .line { pointer-events: none; white-space: pre; }
   .tbox textarea {
@@ -171,7 +180,7 @@
 <header>
   <div class="group">
     <button id="openBtn" title="Open another PDF">Open…</button>
-    <span id="fileName"></span><span id="dirty">● unsaved</span>
+    <span id="fileName"></span><span id="dirty" title="Unsaved changes" aria-label="Unsaved changes">●</span>
   </div>
   <div class="sep"></div>
   <div class="group">
@@ -184,6 +193,7 @@
   </div>
   <div class="sep"></div>
   <button id="textBtn" title="Add text anywhere on a page (T)">T&nbsp;Text</button>
+  <button id="fieldBtn" title="Add a fill-in field for someone else to fill out (F)">▭&nbsp;Field</button>
   <div class="sep"></div>
   <div class="group">
     <button class="icon" id="zoomOut" title="Zoom out (⌘−)">−</button>
@@ -258,10 +268,11 @@ let observer = null;
 // Text boxes the user added. Positions are in PDF points in the box's own "frame":
 // the page as it looked (rotation r) when the box was placed, measured from its top-left corner.
 // { id, page, r, x, y, w, h (minimum height), text, font, size, color, fill }
+// Fill-in fields have kind: "field" and no text; saving turns them into real form fields.
 let boxes = [];
 let nextBoxId = 1;
 let selectedId = null, editingId = null;
-let textTool = false;
+let tool = null;   // "text", "field" or null
 let undoStack = [], redoStack = [];   // snapshots of `boxes`
 let style = { font: "Helvetica", size: 12, color: "#000000" };  // used for new boxes
 let protectedPdf = false;             // pdf-lib can't change encrypted PDFs
@@ -317,14 +328,15 @@ function toast(msg, isError = false) {
 
 // Added text that would be lost without saving. Empty boxes don't count.
 const hasUnsavedText = () => boxes.some(b => b.text.trim());
-const isDirty = () => formDirty || rot.some(r => r % 360 !== 0) || hasUnsavedText();
+const isField = b => b.kind === "field";
+const isDirty = () => formDirty || rot.some(r => r % 360 !== 0) || hasUnsavedText() || boxes.some(isField);
 function setDirty() {
-  $("dirty").style.display = isDirty() ? "inline" : "none";
+  $("dirty").style.visibility = isDirty() ? "visible" : "hidden";
   if (window.pywebview || !DESKTOP) backend.setDirty(isDirty(), hasUnsavedText());
 }
 
 function setEnabled(on) {
-  for (const id of ["rotL", "rotR", "rotScope", "textBtn", "zoomOut", "zoomIn", "fitBtn", "printBtn", "saveAsBtn", "saveBtn"])
+  for (const id of ["rotL", "rotR", "rotScope", "textBtn", "fieldBtn", "zoomOut", "zoomIn", "fitBtn", "printBtn", "saveAsBtn", "saveBtn"])
     $(id).disabled = !on;
 }
 
@@ -556,21 +568,23 @@ async function buildPdf() {
   // pdf.js writes the filled-in form values into the file; pdf-lib then applies rotations.
   // Then the added text is drawn into the pages for good ("flattened").
   let out = formDirty ? await pdf.saveDocument() : bytes;
-  const text = boxes.filter(b => b.text.trim());
+  const text = boxes.filter(b => !isField(b) && b.text.trim());
+  const fields = boxes.filter(isField);
   for (const b of text) {
     const bad = unsupportedChars(b.text, b.font);
     if (bad.length) throw new Error(`some added text has characters the ${b.font} font can't save (${bad.join(" ")}). ` +
       "Remove them, then save again.");
   }
-  if (rot.some(r => r % 360) || text.length) {
+  if (rot.some(r => r % 360) || text.length || fields.length) {
     const doc = await PDFLib.PDFDocument.load(out, { ignoreEncryption: true });
     // pdf-lib can't decrypt, so changing a protected PDF would write a broken file.
-    if (doc.isEncrypted) throw new Error(`this PDF is protected, so ${text.length ? "added text" : "rotations"} can't be saved in it. ` +
+    if (doc.isEncrypted) throw new Error(`this PDF is protected, so ${text.length || fields.length ? "added text and fields" : "rotations"} can't be saved in it. ` +
       "To get an unprotected copy, use Print and choose Save as PDF / Microsoft Print to PDF (added text prints too).");
     doc.getPages().forEach((p, i) => {
       if (rot[i]) p.setRotation(PDFLib.degrees((p.getRotation().angle + rot[i]) % 360));
     });
     await flattenText(doc, text);
+    addFields(doc, fields);
     out = await doc.save();
   }
   await checkBuiltPdf(out);
@@ -767,13 +781,14 @@ document.addEventListener("keydown", e => {
     if (editingId != null) { endEdit(); return; }
     if (typing) return;
     select(null);
-    setTextTool(false);
+    setTool(null);
     return;
   }
   // ⌘Z / Ctrl+Z inside a text box undoes typing there (the browser does that).
   if (mod && !typing && key === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (e.ctrlKey && !typing && key === "y") { e.preventDefault(); redo(); return; }
-  if (!mod && !typing && key === "t" && pages.length) { setTextTool(!textTool); return; }
+  if (!mod && !typing && key === "t" && pages.length) { setTool(tool === "text" ? null : "text"); return; }
+  if (!mod && !typing && key === "f" && pages.length) { setTool(tool === "field" ? null : "field"); return; }
   if (!mod && !typing && (e.key === "Delete" || e.key === "Backspace") && selectedId != null) {
     e.preventDefault(); deleteSelected(); return;
   }
@@ -800,6 +815,8 @@ const LINE = 1.2;          // line height, times the text size
 const PAD = 2;             // points between the box edge and the text
 const MIN_W = 20;          // narrowest box, points
 const DEFAULT_W = 200;     // width of a box made with a click, points
+const FIELD_W = 180;       // width of a fill-in field made with a click, points
+const MIN_FIELD_H = 10;
 const HANDLES = { nw: [0, 0], n: [50, 0], ne: [100, 0], e: [100, 50], se: [100, 100], s: [50, 100], sw: [0, 100], w: [0, 50] };
 const CURSORS = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize" };
 
@@ -845,6 +862,7 @@ function wrapLines(text, font, size, width) {
 }
 
 function boxLayout(b) {
+  if (isField(b)) return { lines: [], H: b.h };
   const lines = wrapLines(b.text, b.font, b.size, b.w - 2 * PAD);
   return { lines, H: Math.max(b.h || 0, lines.length * LINE * b.size + 2 * PAD) };
 }
@@ -896,7 +914,7 @@ function placeBox(el, b, vp, s) {
   const { lines, H } = boxLayout(b);
   const [left, top] = fromFrame(b.page, b.r, b.x, b.y, vp);
   const editing = b.id === editingId;
-  el.className = "tbox" + (b.id === selectedId ? " selected" : "") + (editing ? " editing" : "");
+  el.className = "tbox" + (isField(b) ? " field" : "") + (b.id === selectedId ? " selected" : "") + (editing ? " editing" : "");
   el.dataset.id = b.id;
   Object.assign(el.style, {
     left: left + "px", top: top + "px", width: b.w * s + "px", height: H * s + "px", padding: PAD * s + "px",
@@ -917,7 +935,13 @@ function placeBox(el, b, vp, s) {
     }
     return el;
   }
-  const kids = lines.map(t => { const d = document.createElement("div"); d.className = "line"; d.textContent = t || "​"; return d; });
+  const kids = lines.map(t => { const d = document.createElement("div"); d.className = "line"; d.textContent = t || "\u200b"; return d; });
+  if (isField(b)) {
+    const label = document.createElement("div");
+    label.className = "flabel";
+    label.textContent = "Fill-in field";
+    kids.push(label);
+  }
   if (b.id === selectedId) for (const [dir, [x, y]] of Object.entries(HANDLES)) {
     const h = document.createElement("div");
     h.className = "handle"; h.dataset.dir = dir;
@@ -969,6 +993,30 @@ async function flattenText(doc, list) {
   }
 }
 
+// Turns fill-in fields into real, empty form fields (text fields) that anyone can fill in.
+// A field taller than two lines takes several lines of text.
+function addFields(doc, list) {
+  if (!list.length) return;
+  const form = doc.getForm();
+  const taken = new Set(form.getFields().map(f => f.getName()));
+  let n = 1;
+  for (const b of list) {
+    while (taken.has(`Field ${n}`)) n++;
+    const name = `Field ${n}`;
+    taken.add(name);
+    const vp = frameViewport(b.page, b.r);
+    // Like rectangles, pdf-lib places a field from its bottom-left corner, turned by `rotate`.
+    const [x, y] = vp.convertToPdfPoint(b.x, b.y + b.h);
+    const tf = form.createTextField(name);
+    if (b.h >= 2 * LINE * b.size + 2 * PAD) tf.enableMultiline();
+    tf.addToPage(doc.getPage(b.page), {
+      x, y, width: b.w, height: b.h, rotate: PDFLib.degrees(b.r),
+      borderWidth: 1, borderColor: PDFLib.rgb(0.55, 0.55, 0.55), backgroundColor: undefined,
+    });
+    tf.setFontSize(b.size);
+  }
+}
+
 // Undo and redo keep snapshots of all the boxes. checkpoint() saves one before a
 // change; settle() drops it again if the change came to nothing (a click, an empty box).
 const snapshot = () => JSON.stringify(boxes);
@@ -999,13 +1047,16 @@ function resetBoxes() {
   updateTextBar();
 }
 
-function setTextTool(on) {
-  textTool = on && pages.length > 0;
-  viewer.classList.toggle("texting", textTool);
-  $("textBtn").classList.toggle("active", textTool);
-  $("textBtn").setAttribute("aria-pressed", textTool);
-  if (textTool && protectedPdf)
-    toast("This PDF is protected, so added text can't be saved into it. It can still be printed, or saved with Print → Save as PDF.", true);
+// The Text and Field tools: click or drag on a page to add one. Picking the active tool again puts it away.
+function setTool(name) {
+  tool = pages.length ? name : null;
+  viewer.classList.toggle("texting", !!tool);
+  for (const [id, t] of [["textBtn", "text"], ["fieldBtn", "field"]]) {
+    $(id).classList.toggle("active", tool === t);
+    $(id).setAttribute("aria-pressed", tool === t);
+  }
+  if (tool && protectedPdf)
+    toast("This PDF is protected, so added text and fields can't be saved into it. Text can still be printed, or saved with Print → Save as PDF.", true);
   updateTextBar();
 }
 
@@ -1019,7 +1070,7 @@ function select(id) {
 
 function startEdit(id, saveUndo = true) {
   const b = boxById(id);
-  if (!b) return;
+  if (!b || isField(b)) return;
   if (saveUndo) checkpoint();
   editingId = selectedId = id;
   renderBoxes(b.page);
@@ -1032,7 +1083,7 @@ function endEdit() {
   if (editingId == null) return;
   const b = boxById(editingId);
   editingId = null;
-  if (b && !b.text.trim()) {  // an empty box goes away
+  if (b && !isField(b) && !b.text.trim()) {  // an empty text box goes away
     boxes = boxes.filter(x => x !== b);
     selectedId = null;
   }
@@ -1058,18 +1109,25 @@ function deleteSelected() {
 
 function updateTextBar() {
   const b = boxById(selectedId);
-  $("textBar").hidden = !pages.length || !(textTool || b);
+  $("textBar").hidden = !pages.length || !(tool || b);
   const s = b || style;
+  const field = b ? isField(b) : tool === "field";
+  // Fields use the form's standard look; only their text size can be chosen.
+  for (const id of ["tFont", "tColor"]) $(id).disabled = field;
+  document.querySelectorAll(".swatch").forEach(w => (w.disabled = field));
   $("tFont").value = s.font;
   if (document.activeElement !== $("tSize")) $("tSize").value = s.size;
   $("tColor").value = s.color;
   $("tFill").value = b?.fill || "";
-  $("tFill").disabled = $("tDelete").disabled = !b;
+  $("tFill").disabled = !b || field;
+  $("tDelete").disabled = !b;
   document.querySelectorAll(".swatch").forEach(w => w.classList.toggle("on", w.dataset.color === s.color));
   $("undoBtn").disabled = !undoStack.length;
   $("redoBtn").disabled = !redoStack.length;
   $("textHint").textContent = editingId != null ? "Click outside the box when you're done typing."
+    : b && field ? "Fill-in field: drag to move, drag the handles to resize. A taller field takes several lines."
     : b ? "Drag to move, drag the corners to resize, double-click to edit."
+    : field ? "Click on a page to add a fill-in field, or drag to size it. Esc when done."
     : "Click on a page to add text, or drag to make a box. Esc when done.";
 }
 
@@ -1077,7 +1135,7 @@ function updateTextBar() {
 function applyStyle(prop, value) {
   if (prop !== "fill") style[prop] = value;
   const b = boxById(selectedId);
-  if (b) {
+  if (b && (!isField(b) || prop === "size")) {
     checkpoint();
     b[prop] = value;
     settle();
@@ -1099,7 +1157,8 @@ document.querySelectorAll(".swatch").forEach(w => (w.onclick = () => applyStyle(
 $("tDelete").onclick = deleteSelected;
 $("undoBtn").onclick = undo;
 $("redoBtn").onclick = redo;
-$("textBtn").onclick = () => setTextTool(!textTool);
+$("textBtn").onclick = () => setTool(tool === "text" ? null : "text");
+$("fieldBtn").onclick = () => setTool(tool === "field" ? null : "field");
 // Keep the cursor in the box being typed in when a toolbar control is clicked.
 $("textBar").addEventListener("pointerdown", e => { if (editingId != null && e.target.tagName === "BUTTON") e.preventDefault(); });
 
@@ -1116,7 +1175,7 @@ viewer.addEventListener("pointerdown", e => {
     dragBox(e, b, e.target.dataset.dir || "move", pageEl);
   } else {
     select(null);
-    if (textTool && pageEl && e.target.classList.contains("boxLayer")) { e.preventDefault(); createBox(e, pageEl); }
+    if (tool && pageEl && e.target.classList.contains("boxLayer")) { e.preventDefault(); createBox(e, pageEl); }
   }
 });
 viewer.addEventListener("dblclick", e => {
@@ -1141,7 +1200,7 @@ function track(e, pageEl, onMove, onUp) {
 
 function dragBox(e, b, dir, pageEl) {
   const start = { ...b, H: boxLayout(b).H };
-  const textH = boxLayout({ ...b, h: 0 }).H;
+  const textH = isField(b) ? MIN_FIELD_H : boxLayout({ ...b, h: 0 }).H;
   let p0 = null;
   checkpoint();
   p0 = toFrame(b.page, b.r, ...track(e, pageEl, ([px, py]) => {
@@ -1150,7 +1209,7 @@ function dragBox(e, b, dir, pageEl) {
     if (dir === "move") { b.x = start.x + dx; b.y = start.y + dy; }
     if (dir.includes("e") && dir !== "move") b.w = Math.max(MIN_W, start.w + dx);
     if (dir.includes("w")) { b.w = Math.max(MIN_W, start.w - dx); b.x = start.x + start.w - b.w; }
-    if (dir === "s" || dir === "se" || dir === "sw") b.h = Math.max(0, start.H + dy);
+    if (dir === "s" || dir === "se" || dir === "sw") b.h = Math.max(isField(b) ? MIN_FIELD_H : 0, start.H + dy);
     if (dir.startsWith("n")) { b.h = Math.max(textH, start.H - dy); b.y = start.y + start.H - b.h; }
     renderBoxes(b.page);
   }, () => { settle(); setDirty(); }));
@@ -1169,17 +1228,20 @@ function createBox(e, pageEl) {
     band.remove();
     const [ax, ay] = toFrame(i, r, x0, y0), [bx, by] = toFrame(i, r, px, py);
     const pageW = frameViewport(i, r).width;
+    const field = tool === "field";
+    const lineH = LINE * style.size + 2 * PAD + 2;  // one line of text, for a field made with a click
     let box;
     if (Math.hypot(px - x0, py - y0) > 5) {  // dragged: the box fills the area
-      box = { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.max(MIN_W, Math.abs(bx - ax)), h: Math.abs(by - ay) };
+      box = { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.max(MIN_W, Math.abs(bx - ax)),
+              h: Math.max(field ? MIN_FIELD_H : 0, Math.abs(by - ay)) };
     } else {  // clicked: the first line is centred on the click
-      const w = Math.max(MIN_W, Math.min(DEFAULT_W, pageW - ax));
-      box = { x: ax, y: ay - LINE * style.size / 2 - PAD, w, h: 0 };
+      const w = Math.max(MIN_W, Math.min(field ? FIELD_W : DEFAULT_W, pageW - ax));
+      box = field ? { x: ax, y: ay - lineH / 2, w, h: lineH } : { x: ax, y: ay - LINE * style.size / 2 - PAD, w, h: 0 };
     }
     checkpoint();
-    const b = { id: nextBoxId++, page: i, r, ...box, text: "", ...style, fill: null };
+    const b = { id: nextBoxId++, page: i, r, ...box, text: "", ...style, fill: null, ...(field ? { kind: "field" } : {}) };
     boxes.push(b);
-    startEdit(b.id, false);
+    if (field) { select(b.id); setDirty(); } else startEdit(b.id, false);
   });
 }
 
