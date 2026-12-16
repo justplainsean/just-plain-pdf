@@ -3,7 +3,14 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
-## 0.14.0 — not yet published
+## 0.14.1 — not yet published
+
+- **Add fill-in fields for someone else to fill out.** Click **▭ Field** (or press F), then click on a page for a one-line field, or drag to draw one of any size. A field taller than two lines of text takes several lines. Fields can be moved, resized and deleted like text boxes, undo and redo work, and you can pick the text size the other person will type in.
+- When you save, the fields become real form fields: empty, with a thin grey border and a see-through background so lines on the form still show. Anyone can fill them in with this app, Adobe Reader, Preview, Edge or Chrome. They're named "Field 1", "Field 2" and so on.
+- Fields and text boxes can be added to the same PDF: text is drawn into the page for good, while fields stay fillable.
+- The unsaved-changes marker next to the file name is now just an orange dot (hover over it for "Unsaved changes"). The longer "● unsaved" made the toolbar wrap onto two rows, and the pages jump down, as soon as you changed something.
+
+## 0.14.0 — 2026-12-16
 
 - **Add text anywhere on a page**, for example to fill in a form that has no fillable fields. Click **T Text** (or press T), then click on the page and type, or drag to make a box of a set width. Text wraps inside the box, which grows to fit.
   - Click a box to select it: drag to move it, drag its handles to resize it, press Delete to remove it. Double-click to change the text.
