@@ -3,6 +3,19 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.14.0 — not yet published
+
+- **Add text anywhere on a page**, for example to fill in a form that has no fillable fields. Click **T Text** (or press T), then click on the page and type, or drag to make a box of a set width. Text wraps inside the box, which grows to fit.
+  - Click a box to select it: drag to move it, drag its handles to resize it, press Delete to remove it. Double-click to change the text.
+  - Font (Helvetica, Times or Courier), size (6–72 pt), colour (black, blue, red or any other) and an optional white background, to cover up what's underneath. New boxes use the last font, size and colour you picked.
+  - Undo and redo (⌘Z / Ctrl+Z, ⇧⌘Z / Ctrl+Y) for adding, typing, moving, resizing, restyling and deleting text.
+  - Text stays in place when you zoom, and turns with the page if you rotate it.
+  - Added text is printed.
+- **Saving added text makes it part of the page**, so it can't be edited afterwards. That's why **Save** first asks: **Save as new file…** (the default, suggesting "name (edited).pdf") or **Overwrite original**. **Save As…** goes straight to the Save dialog. Saving without added text works as before, with no question.
+- Closing a window, opening another PDF or quitting with unsaved text asks **Save… / Don't save / Cancel**. On a Mac, quitting asks in every window with unsaved changes, not just the first.
+- If the original can't be overwritten (read-only, or open in another app), the app says so and offers to save a new file instead. The original is never touched by a failed save.
+- Limits: added text can't be saved into protected PDFs (it can still be printed), and the standard fonts only cover Western European characters, so symbols like ✓ or non-Latin scripts can't be saved.
+
 ## 0.13.0 — 2026-12-03
 
 - **Windows installer:** `Just-Plain-PDF-0.13.0-Windows-Setup.exe`. It needs no admin rights. It installs the app in `%LOCALAPPDATA%\Programs\Just Plain PDF`, where one-click updates work, and adds a Start menu entry (and a desktop shortcut if you tick it). The app gets an uninstaller in Settings → Apps and is listed as a PDF app in **Open with** and **Default apps**. On its last page, the installer offers to open Settings so you can make it the default PDF app; Windows requires you to confirm that yourself. The plain `.exe` is still published as well.

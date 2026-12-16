@@ -17,7 +17,7 @@ import webview
 
 import updater
 
-from pdf_editor import write_pdf
+from pdf_editor import suggested_name, write_pdf
 from version import __version__
 
 # When packaged into an .exe, the bundled files are unpacked to a temp folder.
@@ -35,6 +35,7 @@ class Api:
     def __init__(self, path):
         self._path = path
         self._dirty = False
+        self._has_text = False  # added text boxes that haven't been saved
         self._loaded = False
         self._window = None
 
@@ -54,13 +55,13 @@ class Api:
             self._path = result[0]
         return self.info()
 
-    def save(self, b64, as_new=False):
+    def save(self, b64, as_new=False, edited=False):
         data = base64.b64decode(b64)
         if not data.startswith(b"%PDF"):
             return {"error": "not a PDF"}
         target = self._path
         if as_new:
-            name = os.path.splitext(os.path.basename(target))[0] + " copy.pdf"
+            name = suggested_name(target, edited)
             result = self._window.create_file_dialog(
                 webview.FileDialog.SAVE, directory=os.path.dirname(target),
                 save_filename=name, file_types=PDF_TYPES)
@@ -77,8 +78,14 @@ class Api:
         self._path = target
         return {"ok": True, **self.info()}
 
-    def set_dirty(self, dirty):
+    def set_dirty(self, dirty, has_text=False):
         self._dirty = bool(dirty)
+        self._has_text = bool(has_text)
+
+    def close_window(self):
+        """Closes this window without asking again (the page has already asked)."""
+        self._dirty = self._has_text = False
+        self._window.destroy()
 
     # --- Updates -----------------------------------------------------------
 
@@ -156,6 +163,14 @@ def on_closing(api):
     if not api._dirty:
         return True
 
+    if api._has_text:
+        # Added text gets the page's own Save… / Don't save / Cancel prompt,
+        # which calls close_window() once it's settled. Ask from another
+        # thread: waiting on the page from here would deadlock.
+        threading.Thread(target=lambda: api._window.evaluate_js("window.askBeforeClose && askBeforeClose()"),
+                         daemon=True).start()
+        return False
+
     # This runs on the window's UI thread, and a dialog shown from here would
     # deadlock, so cancel the close and ask from another thread instead.
     def ask():
@@ -193,6 +208,13 @@ def install_mac_open_handler():
             # Opening windows waits on the UI thread, so don't do it from here.
             threading.Thread(target=open_paths, args=(paths,), daemon=True).start()
             app.replyToOpenOrPrint_(0)  # NSApplicationDelegateReplySuccess
+
+        def applicationShouldTerminate_(self, app):
+            # pywebview stops at the first window that keeps itself open, so the
+            # others never get to ask about their unsaved changes. Ask every window.
+            keep_open = [not BrowserView.should_close(i.pywebview_window)
+                         for i in list(BrowserView.instances.values())]
+            return not any(keep_open)  # True lets the app quit
 
     BrowserView.AppDelegate = PDFEditorAppDelegate
 

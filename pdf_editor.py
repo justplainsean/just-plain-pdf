@@ -11,6 +11,7 @@ The server quits on its own shortly after the editor's browser tab is closed.
 import http.server
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -40,13 +41,32 @@ def choose_file():
     return result.stdout.strip() or None
 
 
-def choose_save_path():
+def edited_name(path):
+    """Suggested name for a copy with added text: "Form (edited).pdf", or "(edited 2)" and up if taken."""
+    folder = os.path.dirname(path)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    stem = re.sub(r" \(edited(?: \d+)?\)$", "", stem)  # editing a copy again doesn't stack the suffix
+    n = 1
+    while True:
+        name = f"{stem} (edited).pdf" if n == 1 else f"{stem} (edited {n}).pdf"
+        if not os.path.exists(os.path.join(folder, name)):
+            return name
+        n += 1
+
+
+def suggested_name(path, edited=False):
+    """The name the Save dialog suggests: "(edited)" after adding text, otherwise "copy"."""
+    if edited:
+        return edited_name(path)
+    return os.path.splitext(os.path.basename(path))[0] + " copy.pdf"
+
+
+def choose_save_path(edited=False):
     """Show the macOS save dialog and return the chosen path, or None."""
     current = state["path"]
-    name, _ = os.path.splitext(os.path.basename(current))
     esc = lambda s: s.replace("\\", "\\\\").replace('"', '\\"')
     script = (f'POSIX path of (choose file name with prompt "Save PDF as" '
-              f'default name "{esc(name)} copy.pdf" '
+              f'default name "{esc(suggested_name(current, edited))}" '
               f'default location (POSIX file "{esc(os.path.dirname(current))}"))')
     result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
     path = result.stdout.strip()
@@ -60,6 +80,9 @@ def choose_save_path():
 def write_pdf(target, data):
     # Write to a temp file next to the target, then swap it in, so a
     # failed save never leaves a half-written file behind.
+    if os.path.exists(target) and not os.access(target, os.W_OK):
+        # Renaming over a read-only file would work on a Mac, but it shouldn't be changed.
+        raise PermissionError(f"{os.path.basename(target)} is read-only")
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target), suffix=".pdf.tmp")
     try:
         with os.fdopen(fd, "wb") as f:
@@ -156,7 +179,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(400, {"error": "not a PDF"})
             target = state["path"]
             if route == "/api/saveas":
-                target = choose_save_path()
+                target = choose_save_path(parse_qs(url.query).get("edited") == ["1"])
                 if not target:
                     return self.send(200, {"ok": False, "cancelled": True, **info()})
             try:
