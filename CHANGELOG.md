@@ -3,7 +3,7 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
-## 0.14.0 — not yet published
+## 0.14.0 — 2026-12-16
 
 - **Add text anywhere on a page**, for example to fill in a form that has no fillable fields. Click **T Text** (or press T), then click on the page and type, or drag to make a box of a set width. Text wraps inside the box, which grows to fit.
   - Click a box to select it: drag to move it, drag its handles to resize it, press Delete to remove it. Double-click to change the text.
