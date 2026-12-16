@@ -107,12 +107,60 @@
   }
   #updateBar[hidden], #updateBtn[hidden] { display: none; }
   #updateText { flex: 1; min-width: 200px; }
+  button.active { background: color-mix(in srgb, var(--accent) 22%, var(--btn)); border-color: var(--accent); }
+  /* Text boxes ---------------------------------------------------------------- */
+  #textBar {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 6px 12px; background: var(--bar); border-bottom: 1px solid var(--border);
+  }
+  #textBar[hidden] { display: none; }
+  #tSize {
+    font: inherit; color: var(--text); background: var(--btn); width: 64px; height: 32px;
+    border: 1px solid var(--border); border-radius: 7px; padding: 0 6px;
+  }
+  .swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--bar); }
+  .swatch.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #tColor { width: 30px; height: 28px; padding: 0; border: none; background: none; cursor: pointer; }
+  #textHint { color: var(--muted); }
+  .page { user-select: none; -webkit-user-select: none; }
+  /* Added text, drawn on top of the page until it's saved into it. Positioned and
+     sized in screen pixels from PDF points; rotated when the page has been turned since. */
+  .boxLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #viewer.texting .boxLayer { pointer-events: auto; cursor: crosshair; }
+  .tbox {
+    position: absolute; box-sizing: border-box; transform-origin: 0 0; pointer-events: auto;
+    cursor: move; outline: 1px dashed rgba(47, 111, 237, .6); white-space: pre;
+  }
+  .tbox.selected { outline: 1.5px solid #2f6fed; }
+  .tbox.editing { cursor: text; }
+  .tbox .line { pointer-events: none; white-space: pre; }
+  .tbox textarea {
+    all: unset; display: block; box-sizing: border-box; width: 100%; height: 100%;
+    white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; cursor: text;
+    font: inherit; line-height: inherit; color: inherit;
+  }
+  .handle {
+    position: absolute; width: 9px; height: 9px; transform: translate(-50%, -50%);
+    background: #fff; border: 1.5px solid #2f6fed; border-radius: 2px;
+  }
+  .band { position: absolute; border: 1px dashed #2f6fed; background: rgba(47, 111, 237, .08); pointer-events: none; }
+  #modal {
+    position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .35);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .dialog {
+    background: var(--bar); color: var(--text); border-radius: 10px; padding: 20px 22px;
+    max-width: 460px; box-shadow: 0 12px 36px rgba(0, 0, 0, .35);
+  }
+  .dialog h2 { margin: 0 0 8px; font-size: 16px; }
+  .dialog p { margin: 0; color: var(--muted); }
+  .dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
   @media print {
     @page { margin: 0.25in; }
     body { background: #fff; display: block; }
     header, #viewer, #toast { display: none !important; }
     #print { display: block; }
-    #updateBar { display: none !important; }
+    #updateBar, #textBar, #modal { display: none !important; }
     #print .sheet { height: 98vh; display: flex; align-items: center; justify-content: center; break-after: page; }
     #print .sheet:last-child { break-after: auto; }
     #print img { max-width: 100%; max-height: 100%; width: auto; height: auto; }
@@ -135,6 +183,8 @@
     </select>
   </div>
   <div class="sep"></div>
+  <button id="textBtn" title="Add text anywhere on a page (T)">T&nbsp;Text</button>
+  <div class="sep"></div>
   <div class="group">
     <button class="icon" id="zoomOut" title="Zoom out (⌘−)">−</button>
     <span id="zoomLabel">100%</span>
@@ -155,6 +205,26 @@
   <button id="updateNotes">What's new</button>
   <button id="updateLater">Later</button>
   <button id="updateInstall" class="primary">Update</button>
+</div>
+<div id="textBar" hidden>
+  <select id="tFont" title="Font">
+    <option value="Helvetica">Helvetica</option>
+    <option value="Times">Times</option>
+    <option value="Courier">Courier</option>
+  </select>
+  <input id="tSize" type="number" min="6" max="72" step="1" value="12" title="Text size in points (6–72)"> pt
+  <button class="swatch" data-color="#000000" style="background:#000000" title="Black"></button>
+  <button class="swatch" data-color="#1a4fd6" style="background:#1a4fd6" title="Blue"></button>
+  <button class="swatch" data-color="#d62828" style="background:#d62828" title="Red"></button>
+  <input id="tColor" type="color" value="#000000" title="Another colour">
+  <select id="tFill" title="Background behind the text">
+    <option value="">No background</option>
+    <option value="#ffffff">White background</option>
+  </select>
+  <button class="icon" id="undoBtn" title="Undo (⌘Z)">↶</button>
+  <button class="icon" id="redoBtn" title="Redo (⇧⌘Z)">↷</button>
+  <button id="tDelete" title="Delete the selected text box (Delete)">Delete</button>
+  <span id="textHint"></span>
 </div>
 <main id="viewer"></main>
 <div id="print"></div>
@@ -185,6 +255,18 @@ let current = 0;     // index of the current page
 let gen = 0;         // bumps on every re-layout so stale renders are dropped
 let observer = null;
 
+// Text boxes the user added. Positions are in PDF points in the box's own "frame":
+// the page as it looked (rotation r) when the box was placed, measured from its top-left corner.
+// { id, page, r, x, y, w, h (minimum height), text, font, size, color, fill }
+let boxes = [];
+let nextBoxId = 1;
+let selectedId = null, editingId = null;
+let textTool = false;
+let undoStack = [], redoStack = [];   // snapshots of `boxes`
+let style = { font: "Helvetica", size: 12, color: "#000000" };  // used for new boxes
+let protectedPdf = false;             // pdf-lib can't change encrypted PDFs
+let modalOpen = false, saving = false;
+
 async function api(path, opts = {}) {
   opts.headers = { ...(opts.headers || {}), "X-Token": TOKEN };
   const r = await fetch(path, opts);
@@ -214,13 +296,13 @@ const backend = DESKTOP ? {
   info: () => window.pywebview.api.info(),
   readFile: async () => b64ToBytes(await window.pywebview.api.read_file()),
   open: () => window.pywebview.api.open_file(),
-  save: async (data, asNew) => check(await window.pywebview.api.save(await bytesToB64(data), asNew)),
-  setDirty: dirty => window.pywebview.api.set_dirty(dirty),
+  save: async (data, asNew, edited) => check(await window.pywebview.api.save(await bytesToB64(data), asNew, edited)),
+  setDirty: (dirty, hasText) => window.pywebview.api.set_dirty(dirty, hasText),
 } : {
   info: async () => (await api("/api/info")).json(),
   readFile: async () => new Uint8Array(await (await api("/api/file")).arrayBuffer()),
   open: async () => (await api("/api/open", { method: "POST" })).json(),
-  save: async (data, asNew) => (await api(asNew ? "/api/saveas" : "/api/save",
+  save: async (data, asNew, edited) => (await api(asNew ? "/api/saveas" + (edited ? "?edited=1" : "") : "/api/save",
     { method: "POST", body: data, headers: { "Content-Type": "application/pdf" } })).json(),
   setDirty: () => {},
 };
@@ -233,19 +315,22 @@ function toast(msg, isError = false) {
   toast.timer = setTimeout(() => (t.className = ""), isError ? (msg.length > 80 ? 10000 : 5000) : 2200);
 }
 
-const isDirty = () => formDirty || rot.some(r => r % 360 !== 0);
+// Added text that would be lost without saving. Empty boxes don't count.
+const hasUnsavedText = () => boxes.some(b => b.text.trim());
+const isDirty = () => formDirty || rot.some(r => r % 360 !== 0) || hasUnsavedText();
 function setDirty() {
   $("dirty").style.display = isDirty() ? "inline" : "none";
-  if (window.pywebview || !DESKTOP) backend.setDirty(isDirty());
+  if (window.pywebview || !DESKTOP) backend.setDirty(isDirty(), hasUnsavedText());
 }
 
 function setEnabled(on) {
-  for (const id of ["rotL", "rotR", "rotScope", "zoomOut", "zoomIn", "fitBtn", "printBtn", "saveAsBtn", "saveBtn"])
+  for (const id of ["rotL", "rotR", "rotScope", "textBtn", "zoomOut", "zoomIn", "fitBtn", "printBtn", "saveAsBtn", "saveBtn"])
     $(id).disabled = !on;
 }
 
 function showEmpty() {
   pdf = null; pages = []; rot = []; forms = []; fieldObjects = null; formDirty = false;
+  resetBoxes();
   setEnabled(false);
   $("fileName").textContent = "";
   $("status").textContent = "";
@@ -266,6 +351,7 @@ async function load({ keepView = false } = {}) {
   if (!info.path) return showEmpty();
   bytes = await backend.readFile();
   notPdfCheck(bytes);
+  await fontsReady;
   if (pdf) pdf.destroy();
   try {
     pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
@@ -276,6 +362,9 @@ async function load({ keepView = false } = {}) {
   pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, i) => pdf.getPage(i + 1)));
   rot = new Array(pages.length).fill(0);
   formDirty = false;
+  resetBoxes();  // after a save the text is part of the pages
+  protectedPdf = false;
+  try { protectedPdf = !!(await pdf.getMetadata()).info?.EncryptFilterName; } catch {}
   forms = await Promise.all(pages.map(async p =>
     (await p.getAnnotations({ intent: "display" })).filter(a => a.subtype === "Widget")));
   fieldObjects = forms.some(f => f.length) ? await pdf.getFieldObjects() : null;
@@ -331,6 +420,7 @@ async function drawPage(i, width, height, intent = "display", annotationMode = p
 }
 
 function layout(toTop = false) {
+  endEdit();
   const g = ++gen;
   const ratio = viewer.scrollHeight ? viewer.scrollTop / viewer.scrollHeight : 0;
   if (observer) observer.disconnect();
@@ -349,11 +439,15 @@ function layout(toTop = false) {
     div.style.width = size.width + "px";
     div.style.height = size.height + "px";
     div.onclick = () => setCurrent(i);
+    const boxLayer = document.createElement("div");
+    boxLayer.className = "boxLayer";
+    div.appendChild(boxLayer);
     viewer.appendChild(div);
     observer.observe(div);
   });
   $("zoomLabel").textContent = Math.round(zoom * 100) + "%";
   viewer.scrollTop = toTop ? 0 : ratio * viewer.scrollHeight;
+  renderAllBoxes();
   updateStatus();
 }
 
@@ -370,7 +464,8 @@ async function renderPage(div, g) {
   const canvas = await drawPage(i, Math.round(size.width * dpr), Math.round(size.height * dpr), "display", mode);
   const layers = [canvas];
   if (hasForms) layers.push(await formLayer(i, div));
-  if (g === gen) div.replaceChildren(...layers);
+  // Added text stays on top.
+  if (g === gen) div.replaceChildren(...layers, div.querySelector(".boxLayer"));
 }
 
 // pdf.js wants a "link service" for links in forms; fields don't need one, so this does nothing.
@@ -459,15 +554,23 @@ function fitWidth(relayout = true) {
 
 async function buildPdf() {
   // pdf.js writes the filled-in form values into the file; pdf-lib then applies rotations.
+  // Then the added text is drawn into the pages for good ("flattened").
   let out = formDirty ? await pdf.saveDocument() : bytes;
-  if (rot.some(r => r % 360)) {
+  const text = boxes.filter(b => b.text.trim());
+  for (const b of text) {
+    const bad = unsupportedChars(b.text, b.font);
+    if (bad.length) throw new Error(`some added text has characters the ${b.font} font can't save (${bad.join(" ")}). ` +
+      "Remove them, then save again.");
+  }
+  if (rot.some(r => r % 360) || text.length) {
     const doc = await PDFLib.PDFDocument.load(out, { ignoreEncryption: true });
-    // pdf-lib can't decrypt, so rotating a protected PDF would write a broken file.
-    if (doc.isEncrypted) throw new Error("this PDF is protected, so rotations can't be saved in it. " +
-      "To get an unprotected copy you can rotate, use Print and choose Save as PDF / Microsoft Print to PDF.");
+    // pdf-lib can't decrypt, so changing a protected PDF would write a broken file.
+    if (doc.isEncrypted) throw new Error(`this PDF is protected, so ${text.length ? "added text" : "rotations"} can't be saved in it. ` +
+      "To get an unprotected copy, use Print and choose Save as PDF / Microsoft Print to PDF (added text prints too).");
     doc.getPages().forEach((p, i) => {
       if (rot[i]) p.setRotation(PDFLib.degrees((p.getRotation().angle + rot[i]) % 360));
     });
+    await flattenText(doc, text);
     out = await doc.save();
   }
   await checkBuiltPdf(out);
@@ -489,20 +592,103 @@ async function checkBuiltPdf(data) {
   }
 }
 
+// Returns true once the file is saved. With added text, Save first asks whether to
+// overwrite the original or save a new file, because saved text can't be edited.
 async function save(asNew = false) {
-  if (!pages.length) return;
+  if (!pages.length || saving || modalOpen) return false;
+  endEdit();
+  const name = $("fileName").textContent;
+  const edited = hasUnsavedText();
+  if (!asNew && edited) {
+    const choice = await ask(`Save changes to "${name}"?`,
+      "You've added text to this PDF. Once saved, the text becomes part of the page and can't be edited.",
+      [["new", "Save as new file…", true], ["over", "Overwrite original"], ["cancel", "Cancel"]]);
+    if (choice === "cancel") return false;
+    asNew = choice === "new";
+  }
+  saving = true;
   $("saveBtn").disabled = $("saveAsBtn").disabled = true;
   try {
     const out = await buildPdf();
-    const res = await backend.save(out, asNew);
-    if (res.cancelled) return;
+    let res;
+    try {
+      res = await backend.save(out, asNew, edited);
+    } catch (e) {
+      if (asNew) throw e;
+      // The original couldn't be replaced (read-only, open in another app…). It's unchanged.
+      const choice = await ask(`Couldn't save over "${name}"`,
+        `${e.message}. The original file hasn't been changed. You can save your changes as a new file instead.`,
+        [["new", "Save as new file…", true], ["cancel", "Cancel"]]);
+      if (choice !== "new") return false;
+      asNew = true;
+      res = await backend.save(out, true, edited);
+    }
+    if (res.cancelled) return false;
     await load({ keepView: true });
     toast(asNew ? "Saved as " + res.name : "Saved — original file replaced");
+    return true;
   } catch (e) {
     toast("Save failed: " + e.message, true);
+    return false;
   } finally {
+    saving = false;
     $("saveBtn").disabled = $("saveAsBtn").disabled = !pages.length;
   }
+}
+
+// Asks what to do with added text before the document closes or another one opens.
+// Returns "save", "discard" or "cancel".
+async function askAboutText() {
+  return ask(`You have unsaved text in "${$("fileName").textContent}".`, "Save before closing?",
+    [["save", "Save…", true], ["discard", "Don't save"], ["cancel", "Cancel"]]);
+}
+
+// Called by the app when the window is closed with added text (see pdf_editor_app.py).
+window.askBeforeClose = async () => {
+  if (modalOpen) return;
+  endEdit();
+  let close;
+  if (hasUnsavedText()) {
+    const choice = await askAboutText();
+    close = choice === "discard" || (choice === "save" && await save());
+  } else {
+    close = !isDirty() || confirm("Close without saving your changes?");
+  }
+  if (close) window.pywebview.api.close_window();
+};
+
+// A small dialog with buttons: [[id, label, isDefault], …]. Esc picks "cancel".
+// The default button has the focus, so Enter picks it.
+function ask(title, text, buttons) {
+  return new Promise(resolve => {
+    modalOpen = true;
+    const overlay = document.createElement("div");
+    overlay.id = "modal";
+    const dialog = document.createElement("div");
+    dialog.className = "dialog";
+    dialog.setAttribute("role", "dialog");
+    const h = document.createElement("h2"); h.textContent = title;
+    const p = document.createElement("p"); p.textContent = text;
+    const row = document.createElement("div"); row.className = "buttons";
+    const done = id => { modalOpen = false; overlay.remove(); document.removeEventListener("keydown", onKey, true); resolve(id); };
+    let first = null;
+    for (const [id, label, isDefault] of buttons) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      if (isDefault) { b.className = "primary"; first = b; }
+      b.onclick = () => done(id);
+      row.appendChild(b);
+    }
+    const onKey = e => {
+      if (e.key === "Escape") { e.preventDefault(); done("cancel"); }
+      e.stopPropagation();  // no app shortcuts behind the dialog
+    };
+    document.addEventListener("keydown", onKey, true);
+    dialog.append(h, p, row);
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+    (first || row.firstChild).focus();
+  });
 }
 
 // Not named print(): that would replace window.print, and the call below would loop forever.
@@ -522,6 +708,7 @@ async function printPdf() {
     // ENABLE_STORAGE prints what's been typed into form fields.
     const canvas = await drawPage(i, Math.round(vp.width), Math.round(vp.height), "print",
       pdfjsLib.AnnotationMode.ENABLE_STORAGE);
+    paintBoxes(canvas.getContext("2d"), i, vp, scale);  // added text prints too
     // Keep each page as a compressed image and free the canvas, so long
     // documents don't run out of memory at print resolution.
     const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
@@ -540,7 +727,12 @@ async function printPdf() {
 
 
 async function openFile() {
-  if (isDirty() && !confirm("You have unsaved changes. Open another file anyway?")) return;
+  if (modalOpen) return;
+  endEdit();
+  if (hasUnsavedText()) {
+    const choice = await askAboutText();
+    if (choice === "cancel" || (choice === "save" && !(await save()))) return;
+  } else if (isDirty() && !confirm("You have unsaved changes. Open another file anyway?")) return;
   try {
     const before = $("fileName").title;
     const info = await backend.open();
@@ -565,10 +757,27 @@ $("saveAsBtn").onclick = () => save(true);
 $("saveBtn").onclick = () => save();
 
 document.addEventListener("keydown", e => {
+  if (modalOpen) return;
   const mod = e.metaKey || e.ctrlKey;
-  // While typing in a form field, only the ⌘/Ctrl shortcuts apply.
+  // While typing in a form field or a text box, only the ⌘/Ctrl shortcuts apply.
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
-  if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); save(e.shiftKey); }
+  const key = e.key.toLowerCase();
+  if (e.key === "Escape") {
+    // Esc finishes typing; pressed again, it deselects and puts the Text tool away.
+    if (editingId != null) { endEdit(); return; }
+    if (typing) return;
+    select(null);
+    setTextTool(false);
+    return;
+  }
+  // ⌘Z / Ctrl+Z inside a text box undoes typing there (the browser does that).
+  if (mod && !typing && key === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (e.ctrlKey && !typing && key === "y") { e.preventDefault(); redo(); return; }
+  if (!mod && !typing && key === "t" && pages.length) { setTextTool(!textTool); return; }
+  if (!mod && !typing && (e.key === "Delete" || e.key === "Backspace") && selectedId != null) {
+    e.preventDefault(); deleteSelected(); return;
+  }
+  if (mod && key === "s") { e.preventDefault(); save(e.shiftKey); }
   else if (mod && e.key === "p") { e.preventDefault(); printPdf(); }
   else if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); zoomStep(1); }
   else if (mod && e.key === "-") { e.preventDefault(); zoomStep(-1); }
@@ -577,6 +786,402 @@ document.addEventListener("keydown", e => {
 });
 
 window.addEventListener("beforeunload", e => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
+
+// --- Text boxes --------------------------------------------------------------
+// While the PDF is open, added text is a box on top of the page that can be
+// edited, moved and resized. Saving draws it into the page with pdf-lib, using
+// the standard PDF fonts (no embedding needed); after that it can't be edited.
+const FONTS = {
+  Helvetica: { std: "Helvetica", css: 'Helvetica, Arial, "Liberation Sans", sans-serif' },
+  Times: { std: "TimesRoman", css: '"Times New Roman", Times, "Liberation Serif", serif' },
+  Courier: { std: "Courier", css: '"Courier New", Courier, "Liberation Mono", monospace' },
+};
+const LINE = 1.2;          // line height, times the text size
+const PAD = 2;             // points between the box edge and the text
+const MIN_W = 20;          // narrowest box, points
+const DEFAULT_W = 200;     // width of a box made with a click, points
+const HANDLES = { nw: [0, 0], n: [50, 0], ne: [100, 0], e: [100, 50], se: [100, 100], s: [50, 100], sw: [0, 100], w: [0, 50] };
+const CURSORS = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize" };
+
+// pdf-lib's copies of the standard fonts, for measuring text exactly as it will be saved.
+const fontMetrics = {};
+const fontsReady = (async () => {
+  const doc = await PDFLib.PDFDocument.create();
+  for (const [key, f] of Object.entries(FONTS)) {
+    const font = await doc.embedFont(PDFLib.StandardFonts[f.std]);
+    fontMetrics[key] = { font, chars: new Set(font.getCharacterSet()) };
+  }
+})();
+
+// Characters the standard fonts can't save (they only cover Western European text).
+function unsupportedChars(text, font) {
+  const chars = fontMetrics[font].chars;
+  return [...new Set([...text.replace(/[\n\t]/g, "")].filter(c => !chars.has(c.codePointAt(0))))];
+}
+function textWidth(text, font, size) {
+  const m = fontMetrics[font];
+  return m.font.widthOfTextAtSize([...text].map(c => (m.chars.has(c.codePointAt(0)) ? c : "?")).join(""), size);
+}
+
+// Splits text into lines that fit `width` points, breaking between words
+// (or inside a word too long for a line). The same lines are shown, printed and saved.
+function wrapLines(text, font, size, width) {
+  const lines = [];
+  for (const para of text.replace(/\t/g, "    ").split("\n")) {
+    let line = "";
+    for (let word of para.match(/^\s+|\S+\s*/g) || [""]) {
+      if (line && textWidth((line + word).trimEnd(), font, size) > width) { lines.push(line.trimEnd()); line = ""; }
+      while (!line && word.trimEnd().length > 1 && textWidth(word.trimEnd(), font, size) > width) {
+        let n = word.length - 1;
+        while (n > 1 && textWidth(word.slice(0, n), font, size) > width) n--;
+        lines.push(word.slice(0, n));
+        word = word.slice(n);
+      }
+      line += word;
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines;
+}
+
+function boxLayout(b) {
+  const lines = wrapLines(b.text, b.font, b.size, b.w - 2 * PAD);
+  return { lines, H: Math.max(b.h || 0, lines.length * LINE * b.size + 2 * PAD) };
+}
+
+// Where the first baseline sits in a line, as a fraction of the text size, matching
+// how the screen places it, so saved text lands exactly where it was shown.
+const baselines = {};
+function baseline(font) {
+  if (!(font in baselines)) {
+    const ctx = document.createElement("canvas").getContext("2d");
+    ctx.font = `100px ${FONTS[font].css}`;
+    const m = ctx.measureText("Hg");
+    const a = m.fontBoundingBoxAscent, d = m.fontBoundingBoxDescent;
+    baselines[font] = a && d ? ((LINE * 100 - a - d) / 2 + a) / 100 : 0.95;
+  }
+  return baselines[font];
+}
+
+const viewRotation = i => (pages[i].rotate + rot[i]) % 360;
+const frameViewport = (i, r) => pages[i].getViewport({ scale: 1, rotation: r });
+// Screen pixels on page i -> points in a box frame with rotation r.
+function toFrame(i, r, px, py) {
+  const [ux, uy] = viewport(i, zoom * CSS_PER_PT).convertToPdfPoint(px, py);
+  return frameViewport(i, r).convertToViewportPoint(ux, uy);
+}
+// Points in a box frame -> pixels in viewport vp (screen or print).
+function fromFrame(i, r, fx, fy, vp) {
+  const [ux, uy] = frameViewport(i, r).convertToPdfPoint(fx, fy);
+  return vp.convertToViewportPoint(ux, uy);
+}
+const boxById = id => boxes.find(b => b.id === id);
+const boxTurn = b => (viewRotation(b.page) - b.r + 360) % 360;
+
+function renderAllBoxes() {
+  pages.forEach((_, i) => renderBoxes(i));
+  updateTextBar();
+}
+
+// Draws page i's boxes, reusing their elements so a double-click lands on the same one.
+function renderBoxes(i) {
+  const layer = viewer.querySelector(`.page[data-index="${i}"] .boxLayer`);
+  if (!layer) return;
+  const s = zoom * CSS_PER_PT, vp = viewport(i, s);
+  const old = new Map([...layer.children].filter(el => el.dataset.id).map(el => [+el.dataset.id, el]));
+  layer.replaceChildren(...boxes.filter(b => b.page === i).map(b => placeBox(old.get(b.id) || document.createElement("div"), b, vp, s)));
+}
+
+function placeBox(el, b, vp, s) {
+  const { lines, H } = boxLayout(b);
+  const [left, top] = fromFrame(b.page, b.r, b.x, b.y, vp);
+  const editing = b.id === editingId;
+  el.className = "tbox" + (b.id === selectedId ? " selected" : "") + (editing ? " editing" : "");
+  el.dataset.id = b.id;
+  Object.assign(el.style, {
+    left: left + "px", top: top + "px", width: b.w * s + "px", height: H * s + "px", padding: PAD * s + "px",
+    transform: `rotate(${boxTurn(b)}deg)`, fontFamily: FONTS[b.font].css, fontSize: b.size * s + "px",
+    lineHeight: LINE * b.size * s + "px", color: b.color, background: b.fill || "transparent",
+  });
+  if (editing) {
+    if (!el.querySelector("textarea")) {
+      const ta = document.createElement("textarea");
+      ta.spellcheck = false;
+      ta.value = b.text;
+      ta.oninput = () => {
+        b.text = ta.value;
+        el.style.height = boxLayout(b).H * s + "px";
+        setDirty();
+      };
+      el.replaceChildren(ta);
+    }
+    return el;
+  }
+  const kids = lines.map(t => { const d = document.createElement("div"); d.className = "line"; d.textContent = t || "​"; return d; });
+  if (b.id === selectedId) for (const [dir, [x, y]] of Object.entries(HANDLES)) {
+    const h = document.createElement("div");
+    h.className = "handle"; h.dataset.dir = dir;
+    h.style.left = x + "%"; h.style.top = y + "%"; h.style.cursor = CURSORS[dir];
+    kids.push(h);
+  }
+  el.replaceChildren(...kids);
+  return el;
+}
+
+// Draws the added text onto a canvas (for printing). vp maps points to canvas pixels at `scale`.
+function paintBoxes(ctx, i, vp, scale) {
+  for (const b of boxes) {
+    if (b.page !== i || !b.text.trim()) continue;
+    const { lines, H } = boxLayout(b);
+    const [left, top] = fromFrame(i, b.r, b.x, b.y, vp);
+    ctx.save();
+    ctx.translate(left, top);
+    ctx.rotate(boxTurn(b) * Math.PI / 180);
+    ctx.scale(scale, scale);
+    if (b.fill) { ctx.fillStyle = b.fill; ctx.fillRect(0, 0, b.w, H); }
+    ctx.fillStyle = b.color;
+    ctx.font = `${b.size}px ${FONTS[b.font].css}`;
+    lines.forEach((t, k) => ctx.fillText(t, PAD, PAD + (baseline(b.font) + k * LINE) * b.size));
+    ctx.restore();
+  }
+}
+
+// Draws the added text into the pages of a pdf-lib document, for good.
+async function flattenText(doc, list) {
+  const fonts = {};
+  const color = hex => PDFLib.rgb(...[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255));
+  for (const b of list) {
+    fonts[b.font] ||= await doc.embedFont(PDFLib.StandardFonts[FONTS[b.font].std]);
+    const page = doc.getPage(b.page);
+    const vp = frameViewport(b.page, b.r);
+    const at = (fx, fy) => vp.convertToPdfPoint(fx, fy);
+    const rotate = PDFLib.degrees(b.r);  // upright as the page looked when the box was placed
+    const { lines, H } = boxLayout(b);
+    if (b.fill) {
+      const [x, y] = at(b.x, b.y + H);  // pdf-lib draws rectangles from the bottom-left corner
+      page.drawRectangle({ x, y, width: b.w, height: H, color: color(b.fill), rotate });
+    }
+    lines.forEach((t, k) => {
+      if (!t.trim()) return;
+      const [x, y] = at(b.x + PAD, b.y + PAD + (baseline(b.font) + k * LINE) * b.size);
+      page.drawText(t, { x, y, size: b.size, font: fonts[b.font], color: color(b.color), rotate });
+    });
+  }
+}
+
+// Undo and redo keep snapshots of all the boxes. checkpoint() saves one before a
+// change; settle() drops it again if the change came to nothing (a click, an empty box).
+const snapshot = () => JSON.stringify(boxes);
+function checkpoint() {
+  const s = snapshot();
+  if (undoStack[undoStack.length - 1] !== s) undoStack.push(s);
+  redoStack = [];
+}
+function settle() {
+  if (undoStack[undoStack.length - 1] === snapshot()) undoStack.pop();
+  updateTextBar();
+}
+function restore(from, to) {
+  endEdit();
+  if (!from.length) return;
+  to.push(snapshot());
+  boxes = JSON.parse(from.pop());
+  if (!boxById(selectedId)) selectedId = null;
+  renderAllBoxes();
+  setDirty();
+}
+const undo = () => restore(undoStack, redoStack);
+const redo = () => restore(redoStack, undoStack);
+
+function resetBoxes() {
+  boxes = []; undoStack = []; redoStack = [];
+  selectedId = editingId = null;
+  updateTextBar();
+}
+
+function setTextTool(on) {
+  textTool = on && pages.length > 0;
+  viewer.classList.toggle("texting", textTool);
+  $("textBtn").classList.toggle("active", textTool);
+  $("textBtn").setAttribute("aria-pressed", textTool);
+  if (textTool && protectedPdf)
+    toast("This PDF is protected, so added text can't be saved into it. It can still be printed, or saved with Print → Save as PDF.", true);
+  updateTextBar();
+}
+
+function select(id) {
+  if (id === selectedId) return;
+  const pagesToDraw = new Set([boxById(selectedId)?.page, boxById(id)?.page]);
+  selectedId = id;
+  pagesToDraw.forEach(i => i != null && renderBoxes(i));
+  updateTextBar();
+}
+
+function startEdit(id, saveUndo = true) {
+  const b = boxById(id);
+  if (!b) return;
+  if (saveUndo) checkpoint();
+  editingId = selectedId = id;
+  renderBoxes(b.page);
+  updateTextBar();
+  const ta = viewer.querySelector(`.tbox[data-id="${id}"] textarea`);
+  if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+
+function endEdit() {
+  if (editingId == null) return;
+  const b = boxById(editingId);
+  editingId = null;
+  if (b && !b.text.trim()) {  // an empty box goes away
+    boxes = boxes.filter(x => x !== b);
+    selectedId = null;
+  }
+  settle();
+  if (b) renderBoxes(b.page);
+  setDirty();
+  const bad = b ? unsupportedChars(b.text, b.font) : [];
+  if (bad.length && boxById(b.id))
+    toast(`These characters can't be saved with the standard PDF fonts: ${bad.join(" ")}. Remove them before saving.`, true);
+}
+
+function deleteSelected() {
+  if (selectedId == null) return;
+  const b = boxById(selectedId);
+  editingId = null;
+  checkpoint();
+  boxes = boxes.filter(x => x !== b);
+  selectedId = null;
+  settle();
+  renderBoxes(b.page);
+  setDirty();
+}
+
+function updateTextBar() {
+  const b = boxById(selectedId);
+  $("textBar").hidden = !pages.length || !(textTool || b);
+  const s = b || style;
+  $("tFont").value = s.font;
+  if (document.activeElement !== $("tSize")) $("tSize").value = s.size;
+  $("tColor").value = s.color;
+  $("tFill").value = b?.fill || "";
+  $("tFill").disabled = $("tDelete").disabled = !b;
+  document.querySelectorAll(".swatch").forEach(w => w.classList.toggle("on", w.dataset.color === s.color));
+  $("undoBtn").disabled = !undoStack.length;
+  $("redoBtn").disabled = !redoStack.length;
+  $("textHint").textContent = editingId != null ? "Click outside the box when you're done typing."
+    : b ? "Drag to move, drag the corners to resize, double-click to edit."
+    : "Click on a page to add text, or drag to make a box. Esc when done.";
+}
+
+// Font, size and colour apply to the selected box and to new ones; the background to the selected box.
+function applyStyle(prop, value) {
+  if (prop !== "fill") style[prop] = value;
+  const b = boxById(selectedId);
+  if (b) {
+    checkpoint();
+    b[prop] = value;
+    settle();
+    renderBoxes(b.page);
+    setDirty();
+    if (b.id === editingId) viewer.querySelector(`.tbox[data-id="${b.id}"] textarea`)?.focus();
+  }
+  updateTextBar();
+}
+$("tFont").onchange = e => applyStyle("font", e.target.value);
+$("tSize").onchange = e => {
+  const size = Math.min(72, Math.max(6, Math.round(+e.target.value || 12)));
+  e.target.value = size;
+  applyStyle("size", size);
+};
+$("tColor").onchange = e => applyStyle("color", e.target.value);
+$("tFill").onchange = e => applyStyle("fill", e.target.value || null);
+document.querySelectorAll(".swatch").forEach(w => (w.onclick = () => applyStyle("color", w.dataset.color)));
+$("tDelete").onclick = deleteSelected;
+$("undoBtn").onclick = undo;
+$("redoBtn").onclick = redo;
+$("textBtn").onclick = () => setTextTool(!textTool);
+// Keep the cursor in the box being typed in when a toolbar control is clicked.
+$("textBar").addEventListener("pointerdown", e => { if (editingId != null && e.target.tagName === "BUTTON") e.preventDefault(); });
+
+viewer.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || !pages.length) return;
+  const boxEl = e.target.closest(".tbox");
+  const pageEl = e.target.closest(".page");
+  if (boxEl && +boxEl.dataset.id === editingId) return;  // clicking inside the text being typed
+  endEdit();
+  if (boxEl && boxById(+boxEl.dataset.id)) {
+    e.preventDefault();
+    const b = boxById(+boxEl.dataset.id);
+    select(b.id);
+    dragBox(e, b, e.target.dataset.dir || "move", pageEl);
+  } else {
+    select(null);
+    if (textTool && pageEl && e.target.classList.contains("boxLayer")) { e.preventDefault(); createBox(e, pageEl); }
+  }
+});
+viewer.addEventListener("dblclick", e => {
+  const boxEl = e.target.closest(".tbox");
+  if (boxEl && +boxEl.dataset.id !== editingId) startEdit(+boxEl.dataset.id);
+});
+
+// Follows the pointer until it's released. onMove gets the position on the page in pixels.
+function track(e, pageEl, onMove, onUp) {
+  const rect = pageEl.getBoundingClientRect();
+  const pos = ev => [ev.clientX - rect.left, ev.clientY - rect.top];
+  const move = ev => onMove(pos(ev), ev);
+  const up = ev => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    onUp(pos(ev), ev);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  return pos(e);
+}
+
+function dragBox(e, b, dir, pageEl) {
+  const start = { ...b, H: boxLayout(b).H };
+  const textH = boxLayout({ ...b, h: 0 }).H;
+  let p0 = null;
+  checkpoint();
+  p0 = toFrame(b.page, b.r, ...track(e, pageEl, ([px, py]) => {
+    const [fx, fy] = toFrame(b.page, b.r, px, py);
+    const dx = fx - p0[0], dy = fy - p0[1];
+    if (dir === "move") { b.x = start.x + dx; b.y = start.y + dy; }
+    if (dir.includes("e") && dir !== "move") b.w = Math.max(MIN_W, start.w + dx);
+    if (dir.includes("w")) { b.w = Math.max(MIN_W, start.w - dx); b.x = start.x + start.w - b.w; }
+    if (dir === "s" || dir === "se" || dir === "sw") b.h = Math.max(0, start.H + dy);
+    if (dir.startsWith("n")) { b.h = Math.max(textH, start.H - dy); b.y = start.y + start.H - b.h; }
+    renderBoxes(b.page);
+  }, () => { settle(); setDirty(); }));
+}
+
+function createBox(e, pageEl) {
+  const i = +pageEl.dataset.index, r = viewRotation(i);
+  const layer = pageEl.querySelector(".boxLayer");
+  const band = document.createElement("div");
+  band.className = "band";
+  const [x0, y0] = track(e, pageEl, ([px, py]) => {
+    Object.assign(band.style, { left: Math.min(px, x0) + "px", top: Math.min(py, y0) + "px",
+      width: Math.abs(px - x0) + "px", height: Math.abs(py - y0) + "px" });
+    if (!band.parentNode) layer.appendChild(band);
+  }, ([px, py]) => {
+    band.remove();
+    const [ax, ay] = toFrame(i, r, x0, y0), [bx, by] = toFrame(i, r, px, py);
+    const pageW = frameViewport(i, r).width;
+    let box;
+    if (Math.hypot(px - x0, py - y0) > 5) {  // dragged: the box fills the area
+      box = { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.max(MIN_W, Math.abs(bx - ax)), h: Math.abs(by - ay) };
+    } else {  // clicked: the first line is centred on the click
+      const w = Math.max(MIN_W, Math.min(DEFAULT_W, pageW - ax));
+      box = { x: ax, y: ay - LINE * style.size / 2 - PAD, w, h: 0 };
+    }
+    checkpoint();
+    const b = { id: nextBoxId++, page: i, r, ...box, text: "", ...style, fill: null };
+    boxes.push(b);
+    startEdit(b.id, false);
+  });
+}
 
 const start = () => load().catch(e => { showEmpty(); toast("Couldn't load: " + e.message, true); });
 
