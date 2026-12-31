@@ -31,6 +31,8 @@ RELEASES_API = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 # Where the Windows installer (installer/just_plain_pdf.iss, same AppId) records the install.
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{671B3E5D-8927-45F3-8760-66625DD53BE7}_is1"
+# The beta installer (installer/just_plain_pdf_beta.iss) has its own AppId.
+BETA_UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{32FD64ED-500E-4800-82FB-F8F8F3D279AB}_is1"
 FROZEN = getattr(sys, "frozen", False)  # True in the built .exe / .app
 
 
@@ -265,7 +267,8 @@ def note_installed_version(version):
     import winreg
     try:
         access = winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY, 0, access) as key:
+        uninstall_key = BETA_UNINSTALL_KEY if is_beta(version) else UNINSTALL_KEY
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, uninstall_key, 0, access) as key:
             folder = winreg.QueryValueEx(key, "InstallLocation")[0]
             if Path(folder).resolve() != Path(sys.executable).resolve().parent:
                 return  # this copy isn't the installed one

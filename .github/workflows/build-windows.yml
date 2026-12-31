@@ -7,7 +7,8 @@
 #    This creates the tag (v + version.py) and the release itself.
 #  - Or push a tag like v0.9.0 (it must match version.py).
 # Betas (a version with a letter, like 0.15a.0) are built from a beta/... branch and
-# published as a GitHub *pre-release*: Windows .exe only, no installer, no Mac app.
+# published as a GitHub *pre-release*: Windows only (the .exe and a separate
+# "Just Plain PDF Beta" installer that installs next to the normal app), no Mac app.
 # GitHub's "latest release" (what the app's updater checks) skips pre-releases, so
 # people on the normal version never see a beta.
 # Untick "Include the Mac app" to publish Windows only. A Mac build that fails
@@ -79,13 +80,22 @@ jobs:
           pdf_editor_app.py
 
       - name: Build the installer
-        if: steps.version.outputs.beta != 'true'  # betas are a single .exe
         # Inno Setup makes Just-Plain-PDF-<version>-Windows-Setup.exe (see installer/just_plain_pdf.iss).
+        # A beta gets the separate "Just Plain PDF Beta" installer (installer/just_plain_pdf_beta.iss),
+        # which installs next to the normal app instead of over it.
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" installer\just_plain_pdf.iss
+          $v = "${{ steps.version.outputs.version }}"
+          if ("${{ steps.version.outputs.beta }}" -eq "true") {
+            # Windows file versions are numbers only: 0.15a.1 -> 0.15.0.1
+            if ($v -notmatch '^(\d+)\.(\d+)[A-Za-z]+\.(\d+)$') { Write-Error "Beta version should look like 0.15a.1, not $v"; exit 1 }
+            $fileVersion = "$($Matches[1]).$($Matches[2]).0.$($Matches[3])"
+            & $iscc "/DAppVersion=$v" "/DFileVersion=$fileVersion" installer\just_plain_pdf_beta.iss
+          } else {
+            & $iscc "/DAppVersion=$v" installer\just_plain_pdf.iss
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Name the .exe for the release
@@ -99,7 +109,6 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
-        if: steps.version.outputs.beta != 'true'
         with:
           name: Just-Plain-PDF-${{ steps.version.outputs.version }}-Windows-Setup
           path: dist/Just-Plain-PDF-${{ steps.version.outputs.version }}-Windows-Setup.exe

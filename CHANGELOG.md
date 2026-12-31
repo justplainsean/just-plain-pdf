@@ -6,6 +6,7 @@ Changes waiting to be published go under the version in `version.py`, marked *no
 ## 0.15a.1 beta — not yet published
 
 - **New betas now arrive through the app.** A beta's **Update** button offers the newest version, beta or normal: the next beta, and later 0.15.0. Normal versions still never see betas. 0.15a.0 can't do this yet, so install this one by hand once.
+- **A beta installer**, `Just-Plain-PDF-0.15a.1-Windows-Setup.exe`, installs **Just Plain PDF Beta** next to the normal Just Plain PDF, never over it: its own folder (`%LOCALAPPDATA%\Programs\Just Plain PDF Beta`), Start menu entry and uninstaller, and its own entry under **Open with**. It doesn't make itself the default PDF app, and it needs no admin rights. The single `.exe` is still there for anyone who prefers it.
 
 ## 0.15a.0 beta — 2026-12-31
 
