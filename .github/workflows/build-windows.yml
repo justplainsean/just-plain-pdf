@@ -6,6 +6,10 @@
 #  - Actions tab -> "Build apps" -> Run workflow on main, tick "Publish".
 #    This creates the tag (v + version.py) and the release itself.
 #  - Or push a tag like v0.9.0 (it must match version.py).
+# Betas (a version with a letter, like 0.15a.0) are built from a beta/... branch and
+# published as a GitHub *pre-release*: Windows .exe only, no installer, no Mac app.
+# GitHub's "latest release" (what the app's updater checks) skips pre-releases, so
+# people on the normal version never see a beta.
 # Untick "Include the Mac app" to publish Windows only. A Mac build that fails
 # (e.g. GitHub has no Mac machine free) is left out without stopping the release.
 # Both create a GitHub Release with the Windows installer (-Windows-Setup.exe),
@@ -17,7 +21,7 @@ name: Build apps
 
 on:
   push:
-    branches: [main]
+    branches: [main, "beta/**"]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -38,6 +42,7 @@ jobs:
     runs-on: windows-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      beta: ${{ steps.version.outputs.beta }}
     steps:
       - uses: actions/checkout@v4
 
@@ -57,6 +62,7 @@ jobs:
         run: |
           v=$(python -c "from version import __version__; print(__version__)")
           echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [[ "$v" =~ [A-Za-z] ]]; then echo "beta=true" >> "$GITHUB_OUTPUT"; else echo "beta=false" >> "$GITHUB_OUTPUT"; fi
           if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$v" ]]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match version.py ($v)"
             exit 1
@@ -69,9 +75,11 @@ jobs:
           --icon icons/JustPlainPDF.ico
           --add-data "pdf_editor.html:."
           --add-data "vendor:vendor"
+          --add-data "word_export.ps1:."
           pdf_editor_app.py
 
       - name: Build the installer
+        if: steps.version.outputs.beta != 'true'  # betas are a single .exe
         # Inno Setup makes Just-Plain-PDF-<version>-Windows-Setup.exe (see installer/just_plain_pdf.iss).
         shell: pwsh
         run: |
@@ -91,6 +99,7 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.beta != 'true'
         with:
           name: Just-Plain-PDF-${{ steps.version.outputs.version }}-Windows-Setup
           path: dist/Just-Plain-PDF-${{ steps.version.outputs.version }}-Windows-Setup.exe
@@ -99,7 +108,8 @@ jobs:
   mac:
     # Two builds: Apple Silicon ("-Mac.zip") and Intel ("-Mac-Intel.zip").
     # Skipped when "Include the Mac app" is unticked on a manual run.
-    if: github.event_name != 'workflow_dispatch' || inputs.mac
+    # Betas are Windows only, so beta/... branches don't build it.
+    if: (github.event_name != 'workflow_dispatch' || inputs.mac) && !startsWith(github.ref_name, 'beta/')
     strategy:
       fail-fast: false  # one Mac build failing doesn't cancel the other
       matrix:
@@ -153,18 +163,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.windows.outputs.version }}
+          BETA: ${{ needs.windows.outputs.beta }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" != "tag" && "$GITHUB_REF_NAME" != "main" ]]; then
+          title="Just Plain PDF $VERSION"
+          extra=()
+          if [[ "$BETA" == "true" ]]; then
+            # A pre-release, from a beta/... branch: never "latest", so the updater ignores it.
+            title="$title beta"
+            extra=(--prerelease --latest=false)
+          elif [[ "$GITHUB_REF_TYPE" != "tag" && "$GITHUB_REF_NAME" != "main" ]]; then
             echo "::error::Publish from main only"
             exit 1
           fi
           python3 release_notes.py "$VERSION" > notes.md
           # --target creates the tag on this commit if it doesn't exist yet.
-          files=("downloads/Just-Plain-PDF-$VERSION-Windows-Setup.exe" "downloads/Just-Plain-PDF-$VERSION-Windows.exe")
+          files=("downloads/Just-Plain-PDF-$VERSION-Windows.exe")
+          if [[ -f "downloads/Just-Plain-PDF-$VERSION-Windows-Setup.exe" ]]; then
+            files=("downloads/Just-Plain-PDF-$VERSION-Windows-Setup.exe" "${files[@]}")
+          fi
           for mac in Mac Mac-Intel; do
+            [[ "$BETA" == "true" ]] && continue
             f="downloads/Just-Plain-PDF-$VERSION-$mac.zip"
             if [[ -f "$f" ]]; then files+=("$f")
             else echo "::warning::No $mac build, so the release has no $mac download"; fi
           done
           gh release create "v$VERSION" "${files[@]}" \
-            --target "$GITHUB_SHA" --title "Just Plain PDF $VERSION" --notes-file notes.md
+            --target "$GITHUB_SHA" --title "$title" --notes-file notes.md "${extra[@]}"

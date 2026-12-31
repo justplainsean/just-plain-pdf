@@ -33,12 +33,12 @@
     padding: 8px 12px; background: var(--bar); border-bottom: 1px solid var(--border);
   }
   .group { display: flex; align-items: center; gap: 4px; }
-  .sep { width: 1px; height: 24px; background: var(--border); margin: 0 6px; }
+  .sep { width: 1px; height: 24px; background: var(--border); margin: 0 3px; }
   .spacer { flex: 1; }
   button, select {
     font: inherit; color: var(--text); background: var(--btn);
     border: 1px solid var(--border); border-radius: 7px;
-    height: 32px; padding: 0 10px; cursor: pointer;
+    height: 32px; padding: 0 8px; cursor: pointer;
   }
   button:hover:not(:disabled) { background: var(--btn-hover); }
   button:disabled { opacity: .45; cursor: default; }
@@ -46,7 +46,9 @@
   button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
   button.icon { width: 34px; padding: 0; font-size: 17px; }
   #zoomLabel { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
-  #fileName { font-weight: 600; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #fileName { font-weight: 600; max-width: 260px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The file name gives up space first (shortened with "…"), so the buttons stay on one row. */
+  .group.file { flex: 1 1 0; min-width: 150px; }
   #status { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* Hidden, not removed, so the toolbar keeps its width and doesn't rewrap when it shows. */
   #dirty { color: #d9822b; font-weight: 600; visibility: hidden; }
@@ -163,6 +165,12 @@
   }
   .dialog h2 { margin: 0 0 8px; font-size: 16px; }
   .dialog p { margin: 0; color: var(--muted); }
+  .dialog details { margin-top: 12px; color: var(--muted); }
+  .dialog details pre {
+    white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow: auto; user-select: text;
+    font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--btn); padding: 8px; border-radius: 6px;
+  }
+  #wordBtn[hidden] { display: none; }
   .dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
   @media print {
     @page { margin: 0.25in; }
@@ -178,7 +186,7 @@
 </head>
 <body>
 <header>
-  <div class="group">
+  <div class="group file">
     <button id="openBtn" title="Open another PDF">Open…</button>
     <span id="fileName"></span><span id="dirty" title="Unsaved changes" aria-label="Unsaved changes">●</span>
   </div>
@@ -199,11 +207,12 @@
     <button class="icon" id="zoomOut" title="Zoom out (⌘−)">−</button>
     <span id="zoomLabel">100%</span>
     <button class="icon" id="zoomIn" title="Zoom in (⌘+)">+</button>
-    <button id="fitBtn" title="Fit to window width">Fit width</button>
+    <button id="fitBtn" title="Fit to window width">Fit</button>
   </div>
   <div class="spacer"></div>
   <span id="status"></span>
   <div class="group">
+    <button id="wordBtn" title="Export to a Word document (.docx), using Microsoft Word on this PC" hidden>To Word…</button>
     <button id="printBtn" title="Print (⌘P)">Print</button>
     <button id="saveAsBtn" title="Save a copy under a new name (⇧⌘S)">Save As…</button>
     <button id="saveBtn" class="primary" title="Save over the original file (⌘S)">Save</button>
@@ -336,7 +345,7 @@ function setDirty() {
 }
 
 function setEnabled(on) {
-  for (const id of ["rotL", "rotR", "rotScope", "textBtn", "fieldBtn", "zoomOut", "zoomIn", "fitBtn", "printBtn", "saveAsBtn", "saveBtn"])
+  for (const id of ["rotL", "rotR", "rotScope", "textBtn", "fieldBtn", "zoomOut", "zoomIn", "fitBtn", "printBtn", "wordBtn", "saveAsBtn", "saveBtn"])
     $(id).disabled = !on;
 }
 
@@ -672,8 +681,10 @@ window.askBeforeClose = async () => {
 };
 
 // A small dialog with buttons: [[id, label, isDefault], …]. Esc picks "cancel".
-// The default button has the focus, so Enter picks it.
-function ask(title, text, buttons) {
+// The default button has the focus, so Enter picks it. `details` adds a "Details"
+// section that opens on click. closeModal(id) closes the open dialog from code.
+let closeModal = () => {};
+function ask(title, text, buttons, details = "") {
   return new Promise(resolve => {
     modalOpen = true;
     const overlay = document.createElement("div");
@@ -684,7 +695,11 @@ function ask(title, text, buttons) {
     const h = document.createElement("h2"); h.textContent = title;
     const p = document.createElement("p"); p.textContent = text;
     const row = document.createElement("div"); row.className = "buttons";
-    const done = id => { modalOpen = false; overlay.remove(); document.removeEventListener("keydown", onKey, true); resolve(id); };
+    const done = id => {
+      if (!overlay.isConnected) return;
+      modalOpen = false; overlay.remove(); document.removeEventListener("keydown", onKey, true); resolve(id);
+    };
+    closeModal = done;
     let first = null;
     for (const [id, label, isDefault] of buttons) {
       const b = document.createElement("button");
@@ -698,7 +713,15 @@ function ask(title, text, buttons) {
       e.stopPropagation();  // no app shortcuts behind the dialog
     };
     document.addEventListener("keydown", onKey, true);
-    dialog.append(h, p, row);
+    dialog.append(h, p);
+    if (details) {
+      const d = document.createElement("details");
+      const summary = document.createElement("summary"); summary.textContent = "Details";
+      const pre = document.createElement("pre"); pre.textContent = details;
+      d.append(summary, pre);
+      dialog.appendChild(d);
+    }
+    dialog.appendChild(row);
     overlay.appendChild(dialog);
     document.body.appendChild(overlay);
     (first || row.firstChild).focus();
@@ -1289,8 +1312,74 @@ $("updateInstall").onclick = () => installUpdate().catch(e => toast("Couldn't up
 $("updateNotes").onclick = () => window.pywebview.api.open_update_page();
 $("updateLater").onclick = () => { $("updateBar").hidden = true; window.pywebview.api.dismiss_update(); };
 
+// --- Export to Word (Windows only, beta) -------------------------------------
+// Microsoft Word on the user's PC does the conversion (see word_export.py); this
+// checks the PDF first, then shows progress and the result.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Scanned pages are pictures, with little or no text that can be picked out.
+async function looksScanned() {
+  const n = Math.min(pages.length, 20);
+  let empty = 0;
+  for (let i = 0; i < n; i++) {
+    const content = await pages[i].getTextContent();
+    if (content.items.reduce((sum, item) => sum + (item.str || "").trim().length, 0) < 20) empty++;
+  }
+  return empty > n / 2;
+}
+
+async function exportWord() {
+  if (!pages.length || modalOpen) return;
+  endEdit();
+  const bridge = window.pywebview.api;
+  if (protectedPdf)
+    return ask("This PDF is protected and can't be converted.", "", [["ok", "OK", true]]);
+  if (!(await bridge.word_available()))
+    return ask("Microsoft Word is required", "Converting to Word uses Microsoft Word, which wasn't found on this PC.", [["ok", "OK", true]]);
+  if (await looksScanned() && await ask("This PDF looks like scanned images",
+      "The Word file may contain pictures instead of editable text. Continue?",
+      [["go", "Continue", true], ["cancel", "Cancel"]]) !== "go") return;
+  // Unsaved added text goes into a temporary copy, so the Word file matches the screen.
+  // The PDF itself isn't changed or saved.
+  let b64 = null;
+  if (hasUnsavedText()) {
+    try { b64 = await bytesToB64(await buildPdf()); }
+    catch (e) { return toast("Couldn't export: " + e.message, true); }
+  }
+  let res;
+  for (;;) {
+    res = await bridge.word_export_start(b64);
+    if (res.error !== "folder") break;
+    if (await ask(`Can't save in "${res.folder}"`, "This app isn't allowed to create files in that folder.",
+        [["again", "Choose another location…", true], ["cancel", "Cancel"]]) !== "again") return;
+  }
+  if (res.cancelled) return;
+  if (res.error) return ask("Word couldn't convert this PDF.", res.error, [["ok", "OK", true]]);
+
+  let cancelled = false;
+  ask("Converting to Word…", "This can take a minute for long documents.", [["cancel", "Cancel"]])
+    .then(id => {
+      if (id !== "cancel") return;
+      cancelled = true;
+      toast("Stopping Word…");
+      bridge.word_export_cancel();
+    });
+  let st;
+  do { await sleep(400); st = await bridge.word_export_status(); } while (st.state === "running");
+  if (!cancelled) closeModal("done");
+  if (st.state === "cancelled" || cancelled) { $("toast").className = ""; return; }
+  if (st.state === "error") return ask(st.message || "Word couldn't convert this PDF.", "", [["ok", "OK", true]], st.details);
+  const choice = await ask("Export complete", `Saved as "${st.name}".`,
+    [["open", "Open in Word", true], ["folder", "Show in folder"], ["close", "Close"]]);
+  if (choice === "open") bridge.open_path(st.path);
+  else if (choice === "folder") bridge.show_in_folder(st.path);
+}
+$("wordBtn").onclick = () => exportWord().catch(e => toast("Couldn't export: " + e.message, true));
+
 function desktopReady() {
   start();
+  // Export to Word is Windows only: the button isn't there on a Mac.
+  window.pywebview.api.info().then(i => { $("wordBtn").hidden = i.platform !== "win32"; });
   $("updateBtn").hidden = false;
   setTimeout(() => checkForUpdate(false).catch(() => {}), 1500);
 }

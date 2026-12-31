@@ -9,6 +9,7 @@ Uses the same screen (pdf_editor.html) as the browser version, shown in a native
 """
 import base64
 import os
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -16,6 +17,7 @@ import webbrowser
 import webview
 
 import updater
+import word_export
 
 from pdf_editor import suggested_name, write_pdf
 from version import __version__
@@ -23,7 +25,8 @@ from version import __version__
 # When packaged into an .exe, the bundled files are unpacked to a temp folder.
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 PDF_TYPES = ("PDF files (*.pdf)",)
-APP_TITLE = f"Just Plain PDF {__version__}"
+BETA = any(c.isalpha() for c in __version__)  # e.g. 0.15a.0
+APP_TITLE = f"Just Plain PDF {__version__}" + (" beta" if BETA else "")
 
 
 class Api:
@@ -38,10 +41,11 @@ class Api:
         self._has_text = False  # added text boxes that haven't been saved
         self._loaded = False
         self._window = None
+        self._export = None  # the Word export running in this window, if any
 
     def info(self):
         path = self._path
-        return {"path": path, "name": os.path.basename(path) if path else None}
+        return {"path": path, "name": os.path.basename(path) if path else None, "platform": sys.platform}
 
     def read_file(self):
         with open(self._path, "rb") as f:
@@ -86,6 +90,50 @@ class Api:
         """Closes this window without asking again (the page has already asked)."""
         self._dirty = self._has_text = False
         self._window.destroy()
+
+    # --- Export to Word (Windows only, beta) ---------------------------------
+
+    def word_available(self):
+        return word_export.available()
+
+    def word_export_start(self, b64=None):
+        """Asks where to save the .docx, then starts converting in the background.
+
+        b64 is the open PDF with unsaved added text drawn in; without it, the file
+        on disk is converted. Returns {"cancelled"}, {"error": "folder", "folder"},
+        {"error": message} or {"started", "name"}; then poll word_export_status().
+        """
+        if self._export and self._export.state == "running":
+            return {"error": "An export is already running in this window."}
+        stem = os.path.splitext(os.path.basename(self._path))[0]
+        result = self._window.create_file_dialog(
+            webview.FileDialog.SAVE, directory=os.path.dirname(self._path),
+            save_filename=stem + ".docx", file_types=("Word documents (*.docx)",))
+        if not result:
+            return {"cancelled": True}
+        target = result if isinstance(result, str) else result[0]
+        if not target.lower().endswith(".docx"):
+            target += ".docx"
+        folder = os.path.dirname(target)
+        if not updater._can_write(folder):
+            return {"error": "folder", "folder": folder}
+        temp = word_export.temp_pdf(base64.b64decode(b64)) if b64 else None
+        self._export = word_export.WordExport(temp or self._path, target, temp).start()
+        return {"started": True, "name": os.path.basename(target)}
+
+    def word_export_status(self):
+        return self._export.status() if self._export else {"state": "none"}
+
+    def word_export_cancel(self):
+        if self._export:
+            self._export.cancel()
+
+    def open_path(self, path):
+        """Opens a file in its usual app (a .docx in Word)."""
+        os.startfile(path)
+
+    def show_in_folder(self, path):
+        subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
 
     # --- Updates -----------------------------------------------------------
 
@@ -154,8 +202,14 @@ def open_window(path=None):
     apis.append(api)
     window.events.loaded += lambda: setattr(api, "_loaded", True)
     window.events.closing += lambda: on_closing(api)
-    window.events.closed += lambda: apis.remove(api)
+    window.events.closed += lambda: window_closed(api)
     return api
+
+
+def window_closed(api):
+    if api._export:
+        api._export.cancel()  # don't leave a hidden Word running
+    apis.remove(api)
 
 
 def on_closing(api):

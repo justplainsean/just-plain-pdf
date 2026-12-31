@@ -33,9 +33,15 @@ FROZEN = getattr(sys, "frozen", False)  # True in the built .exe / .app
 
 
 def parse_version(text):
-    """'v0.10.2' -> (0, 10, 2). Anything unreadable counts as (0,)."""
+    """'v0.10.2' -> (0, 10, 2, 0). A beta like '0.15a.0' -> (0, 15, 0, -1), which comes
+    after 0.14.x and before 0.15.0, so a beta is offered 0.15.0 but nothing older.
+    Anything unreadable counts as (0,)."""
     try:
-        return tuple(int(part) for part in text.strip().lstrip("vV").split("."))
+        parts = text.strip().lstrip("vV").split(".")
+        numbers = [int("".join(ch for ch in p if ch.isdigit())) for p in parts]
+        beta = any(ch.isalpha() for p in parts for ch in p)
+        numbers += [0] * (3 - len(numbers))
+        return tuple(numbers) + (-1 if beta else 0,)
     except (ValueError, AttributeError):
         return (0,)
 

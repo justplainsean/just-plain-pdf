@@ -3,6 +3,18 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.15a.0 beta — not yet published
+
+A beta for testing, Windows only. It's built from the `beta/word-export` branch and published as a GitHub pre-release, separate from the normal versions. Everything in 0.14.1 is included.
+
+- **Export to Word (Windows only):** the **To Word…** button turns the open PDF into an editable Word document (.docx), using the copy of Microsoft Word on your PC. Word does the conversion, hidden in the background, so nothing leaves your computer and no Word windows appear. Your own open Word documents aren't touched.
+  - Choose where to save (it suggests the PDF's name and folder). A progress box with **Cancel** shows while Word works, and the app stays usable. When it's done: **Open in Word**, **Show in folder** or **Close**.
+  - Text you've added but not saved is included in the Word file, without saving or changing the PDF.
+  - Scanned PDFs get a warning first (the Word file may contain pictures instead of text). Protected PDFs can't be converted. If Word isn't installed, or can't convert a file, the app says so; for a failed conversion, **Details** shows Word's own error, which helps with beta feedback.
+  - If Word takes more than 5 minutes, the conversion is stopped. Cancelling or a failure ends the hidden Word and leaves no half-written file.
+- The toolbar fits on one row in a normal-size window: a long file name is shortened with "…", and "Fit width" is now "Fit".
+- A beta doesn't offer to "update" back to an older normal version; it will offer 0.15.0 when that's published.
+
 ## 0.14.1 — not yet published
 
 - **Add fill-in fields for someone else to fill out.** Click **▭ Field** (or press F), then click on a page for a one-line field, or drag to draw one of any size. A field taller than two lines of text takes several lines. Fields can be moved, resized and deleted like text boxes, undo and redo work, and you can pick the text size the other person will type in.
