@@ -26,22 +26,36 @@ from pathlib import Path
 
 REPO = "justplainsean/just-plain-pdf"
 LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
+# Betas also look at pre-releases (newer betas). "latest" never includes them.
+RELEASES_API = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 # Where the Windows installer (installer/just_plain_pdf.iss, same AppId) records the install.
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{671B3E5D-8927-45F3-8760-66625DD53BE7}_is1"
 FROZEN = getattr(sys, "frozen", False)  # True in the built .exe / .app
 
 
+def is_beta(version):
+    """A beta's version has a letter in it, like 0.15a.1."""
+    return any(ch.isalpha() for ch in str(version).lstrip("vV"))
+
+
 def parse_version(text):
-    """'v0.10.2' -> (0, 10, 2, 0). A beta like '0.15a.0' -> (0, 15, 0, -1), which comes
-    after 0.14.x and before 0.15.0, so a beta is offered 0.15.0 but nothing older.
-    Anything unreadable counts as (0,)."""
+    """A version as a tuple that sorts correctly, betas included.
+
+    '0.14.1' -> (0, 14, 1, 0). A beta 'X.Ya.N' (the N-th beta of X.Y) -> (X, Y, -1, N),
+    which comes after every X.(Y-1).z and before X.Y.0: '0.15a.1' -> (0, 15, -1, 1).
+    Anything unreadable counts as (0,).
+    """
     try:
         parts = text.strip().lstrip("vV").split(".")
-        numbers = [int("".join(ch for ch in p if ch.isdigit())) for p in parts]
-        beta = any(ch.isalpha() for p in parts for ch in p)
-        numbers += [0] * (3 - len(numbers))
-        return tuple(numbers) + (-1 if beta else 0,)
+        digits = lambda p: int("".join(ch for ch in p if ch.isdigit()) or "x")
+        for k, part in enumerate(parts):
+            if any(ch.isalpha() for ch in part):  # the beta marker
+                before = [int(p) for p in parts[:k]] + [digits(part)]
+                after = [int(p) for p in parts[k + 1:]] or [0]
+                return tuple(before) + (-1,) + tuple(after)
+        numbers = [int(p) for p in parts] + [0] * (3 - len(parts))
+        return tuple(numbers) + (0,)
     except (ValueError, AttributeError):
         return (0,)
 
@@ -125,13 +139,22 @@ def _install_target():
 def check(current_version, timeout=10):
     """Returns what the latest release offers compared with current_version.
 
+    A beta (see is_beta) also considers pre-releases, so new betas reach beta testers.
+
     {"available": bool, "version": "0.10.0", "notes": "...", "page": url,
      "can_install": bool, "download_url": url or None,
      "blocked_folder": folder path if the app could update but its folder is read-only, else None}
     Raises on network or GitHub errors.
     """
-    with _open(LATEST_API, timeout) as resp:
-        release = json.load(resp)
+    if is_beta(current_version):
+        # A beta is offered the newest release of all, beta or normal.
+        with _open(RELEASES_API, timeout) as resp:
+            releases = [r for r in json.load(resp) if not r.get("draft")]
+        release = max(releases, key=lambda r: parse_version(r.get("tag_name", "")), default={})
+    else:
+        # Everyone else only gets normal releases.
+        with _open(LATEST_API, timeout) as resp:
+            release = json.load(resp)
     latest = release.get("tag_name", "").lstrip("vV")
     assets = release.get("assets", [])
     asset = next((a for suffix in _asset_suffixes() for a in assets
