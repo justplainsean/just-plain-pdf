@@ -41,6 +41,7 @@
 
 - **0.15a.0 beta (Export to Word, from the user's spec `pdf-to-word-feature-spec.md`, 2026-12-31)** lives on its own branch, **`beta/word-export`**, started from 0.14.1 (`aa7ffc1`). The user wanted it completely separate from 0.14.1, which carries on on `main-c0w96s` → `main`. Don't merge the beta into `main` until the user says so.
 - A version with a letter (`0.15a.0`) is a beta: the window title adds "beta", `updater.parse_version()` reads it as `(0, 15, 0, -1)` (after 0.14.x, before 0.15.0), and the workflow publishes it as a **GitHub pre-release** (`--prerelease --latest=false`) with only the Windows `.exe`: no installer (Inno's version must be numeric, and a beta tester shouldn't replace an installed copy), no Mac app. `releases/latest`, which every copy's updater reads, skips pre-releases, so normal users never see a beta.
+- **0.15a.0 beta: the user said "publish the beta" on 2026-12-31**, after asking to test it themselves first (no test results reported to Claude). Still unconfirmed on a real PC with Word: see Export to Word below.
 - **To publish a beta** (only on the user's say-so): Actions → Build apps → Run workflow, choose the branch **`beta/word-export`**, tick Publish. Pushes to `beta/**` also build, with the `.exe` under the run's Artifacts. The tester downloads `Just-Plain-PDF-0.15a.0-Windows.exe` from the pre-release on the Releases page and runs it from a folder of their own (not Program Files).
 
 ## Updates

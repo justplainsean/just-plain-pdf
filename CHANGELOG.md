@@ -3,7 +3,7 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
-## 0.15a.0 beta — not yet published
+## 0.15a.0 beta — 2026-12-31
 
 A beta for testing, Windows only. It's built from the `beta/word-export` branch and published as a GitHub pre-release, separate from the normal versions. Everything in 0.14.1 is included.
 
