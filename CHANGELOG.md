@@ -3,6 +3,13 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
+## 0.15a.3 beta — not yet published
+
+- **A log file for beta feedback.** The beta writes what it does, and any errors, to a log file on your PC: each step of an export to Word (including Word's own error messages), opening and saving, update checks, and crashes. Nothing is sent anywhere; it stays on your PC until you choose to send it. The log lists the names and folders of the PDFs you open and save, never what's in them.
+  - The new **β** button at the right of the toolbar opens the folder with the log file selected, ready to attach to an email. A failed export to Word also has a **Show log file** button.
+  - Windows: `%LOCALAPPDATA%\Just Plain PDF Beta\Logs\Just Plain PDF.log`. The file stays small: about 1 MB, plus two older ones.
+- To keep the toolbar on one row with the new button, the page counter is now "1 / 3" (hover over it for "Page 1 of 3") and the Word button is labelled **Word…**.
+
 ## 0.15a.2 beta — 2026-12-31
 
 - **A beta installer**, `Just-Plain-PDF-0.15a.2-Windows-Setup.exe`, installs **Just Plain PDF Beta** next to the normal Just Plain PDF, never over it: its own folder (`%LOCALAPPDATA%\Programs\Just Plain PDF Beta`), Start menu entry and uninstaller, and its own entry under **Open with**. It doesn't make itself the default PDF app, and it needs no admin rights. The single `.exe` is still there for anyone who prefers it.

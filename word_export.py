@@ -13,10 +13,13 @@ One WordExport runs per window:
 """
 import os
 import subprocess
+import time
 import sys
 import tempfile
 import threading
 import uuid
+
+from applog import log
 
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(HERE, "word_export.ps1")
@@ -31,9 +34,12 @@ def available():
         return False
     import winreg
     try:
-        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, r"Word.Application\CLSID"):
-            return True
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, r"Word.Application\CLSID") as key:
+            clsid = winreg.QueryValue(key, None)
+        log.info("To Word: Microsoft Word found (Word.Application %s)", clsid)
+        return True
     except OSError:
+        log.warning("To Word: Microsoft Word isn't installed (no Word.Application)")
         return False
 
 
@@ -71,8 +77,11 @@ def suppress_pdf_notice():
                     old = None
                 winreg.SetValueEx(key, NOTICE_VALUE, 0, winreg.REG_DWORD, 1)
                 saved.append((path, old))
-        except OSError:
-            pass
+                log.info("To Word: PDF notice turned off for Word %s (was %s)", version, old[0] if old else "not set")
+        except OSError as e:
+            log.warning("To Word: couldn't turn off the PDF notice for Word %s: %s", version, e)
+    if not saved:
+        log.warning("To Word: no Word 2013 or later settings found, so Word's PDF notice may appear")
     return saved
 
 
@@ -87,8 +96,8 @@ def restore_pdf_notice(saved):
                     winreg.DeleteValue(key, NOTICE_VALUE)
                 else:
                     winreg.SetValueEx(key, NOTICE_VALUE, 0, old[1], old[0])
-        except OSError:
-            pass
+        except OSError as e:
+            log.warning("To Word: couldn't put back the PDF notice setting in %s: %s", path, e)
 
 
 def end_process(pid):
@@ -109,8 +118,9 @@ def end_word(pid):
     if not pid:
         return
     if WINDOWS:
-        subprocess.run(["taskkill", "/F", "/PID", str(pid), "/FI", "IMAGENAME eq WINWORD.EXE"],
-                       capture_output=True, creationflags=NO_WINDOW)
+        r = subprocess.run(["taskkill", "/F", "/PID", str(pid), "/FI", "IMAGENAME eq WINWORD.EXE"],
+                           capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW)
+        log.debug("To Word: taskkill Word %s -> %s %s", pid, r.returncode, (r.stdout + r.stderr).strip())
     else:
         end_process(pid)
 
@@ -141,6 +151,8 @@ class WordExport:
         self.thread = threading.Thread(target=self._run, daemon=True)
 
     def start(self):
+        log.info("To Word: converting %s -> %s%s", self.src, self.target,
+                 " (a temporary copy with the unsaved text)" if self.temp_pdf else "")
         self.thread.start()
         return self
 
@@ -149,6 +161,8 @@ class WordExport:
                 "path": self.target, "name": os.path.basename(self.target)}
 
     def cancel(self):
+        if self.state == "running":
+            log.info("To Word: cancelling")
         self._cancelled.set()
         self._stop()
 
@@ -162,17 +176,21 @@ class WordExport:
         for line in self.proc.stdout:
             line = line.strip()
             out_lines.append(line)
+            log.info("To Word: Word says: %s", line)
             if line.startswith("PID "):
                 try:
                     self.word_pid = int(line[4:]) or None
                 except ValueError:
                     pass
+                if not self.word_pid:
+                    log.warning("To Word: couldn't tell which process is the hidden Word")
                 if self._cancelled.is_set():
                     self._stop()  # cancelled before Word's process was known
 
     def _run(self):
         saved = suppress_pdf_notice()
         out_lines, err = [], []
+        started = time.monotonic()
         try:
             with self._lock:
                 if self._cancelled.is_set():
@@ -188,6 +206,7 @@ class WordExport:
             try:
                 code = self.proc.wait(timeout=TIMEOUT)
             except subprocess.TimeoutExpired:
+                log.error("To Word: no answer after %d s, stopping Word", TIMEOUT)
                 self._stop()
                 self.proc.wait()
                 self._fail("Word took longer than 5 minutes, so the conversion was stopped.",
@@ -195,17 +214,22 @@ class WordExport:
                 return
             reader.join(5)
             err_reader.join(5)
+            log.info("To Word: PowerShell finished with exit code %s after %.1f s", code, time.monotonic() - started)
+            if "".join(err).strip():
+                log.warning("To Word: error output: %s", "".join(err).strip())
             if self._cancelled.is_set():
                 raise _Cancelled
             if code == 0 and os.path.exists(self.partial):
                 os.replace(self.partial, self.target)
                 self.state = "done"
+                log.info("To Word: saved %s (%d KB)", self.target, os.path.getsize(self.target) // 1024)
             else:
                 detail = "".join(err).strip() or "\n".join(out_lines) or f"Exit code {code}."
                 self._fail("Word couldn't convert this PDF.", detail)
         except _Cancelled:
             self.state = "cancelled"
         except Exception as e:  # e.g. PowerShell missing, or the file couldn't be moved into place
+            log.exception("To Word: failed")
             self._fail("Word couldn't convert this PDF.", f"{type(e).__name__}: {e}")
         finally:
             self._stop()  # make sure no hidden Word is left running
@@ -214,6 +238,8 @@ class WordExport:
             remove(self.temp_pdf)
             if self._cancelled.is_set() and self.state != "done":
                 self.state = "cancelled"
+            log.info("To Word: %s after %.1f s%s", self.state, time.monotonic() - started,
+                     f" ({self.message})" if self.state == "error" else "")
 
     def _fail(self, message, details):
         self.message, self.details = message, details

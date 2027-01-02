@@ -48,7 +48,7 @@
   #zoomLabel { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
   #fileName { font-weight: 600; max-width: 260px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The file name gives up space first (shortened with "…"), so the buttons stay on one row. */
-  .group.file { flex: 1 1 0; min-width: 150px; }
+  .group.file { flex: 1 1 0; min-width: 110px; }
   #status { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* Hidden, not removed, so the toolbar keeps its width and doesn't rewrap when it shows. */
   #dirty { color: #d9822b; font-weight: 600; visibility: hidden; }
@@ -170,7 +170,7 @@
     white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow: auto; user-select: text;
     font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--btn); padding: 8px; border-radius: 6px;
   }
-  #wordBtn[hidden] { display: none; }
+  #wordBtn[hidden], #logBtn[hidden] { display: none; }
   .dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
   @media print {
     @page { margin: 0.25in; }
@@ -212,12 +212,13 @@
   <div class="spacer"></div>
   <span id="status"></span>
   <div class="group">
-    <button id="wordBtn" title="Export to a Word document (.docx), using Microsoft Word on this PC" hidden>To Word…</button>
+    <button id="wordBtn" title="Export to a Word document (.docx), using Microsoft Word on this PC" hidden>Word…</button>
     <button id="printBtn" title="Print (⌘P)">Print</button>
     <button id="saveAsBtn" title="Save a copy under a new name (⇧⌘S)">Save As…</button>
     <button id="saveBtn" class="primary" title="Save over the original file (⌘S)">Save</button>
   </div>
   <button class="icon" id="updateBtn" title="Check for updates" hidden>⤓</button>
+  <button class="icon" id="logBtn" title="Beta: show the log file, to send with feedback" hidden>β</button>
 </header>
 <div id="updateBar" hidden>
   <span id="updateText"></span>
@@ -327,7 +328,16 @@ const backend = DESKTOP ? {
   setDirty: () => {},
 };
 
+// What the page does and its errors go to the app's log file (beta; see applog.py).
+function logLine(level, message) {
+  try { if (window.pywebview && window.pywebview.api && window.pywebview.api.log) window.pywebview.api.log(level, message); }
+  catch {}
+}
+window.addEventListener("error", e => logLine("error", `${e.message} (${e.filename}:${e.lineno})`));
+window.addEventListener("unhandledrejection", e => logLine("error", "Unhandled: " + (e.reason?.stack || e.reason)));
+
 function toast(msg, isError = false) {
+  if (isError) logLine("error", "Shown to user: " + msg);
   const t = $("toast");
   t.textContent = msg;
   t.className = "show" + (isError ? " error" : "");
@@ -530,7 +540,10 @@ function setCurrent(i) {
 }
 
 function updateStatus() {
-  if (pages.length) $("status").textContent = `Page ${current + 1} of ${pages.length}`;
+  if (!pages.length) return;
+  // Short, so the toolbar fits on one row; the full wording shows on hover.
+  $("status").textContent = `${current + 1} / ${pages.length}`;
+  $("status").title = `Page ${current + 1} of ${pages.length}`;
 }
 
 // Track which page is in view while scrolling.
@@ -1332,11 +1345,14 @@ async function exportWord() {
   if (!pages.length || modalOpen) return;
   endEdit();
   const bridge = window.pywebview.api;
+  logLine("info", `To Word: clicked (${pages.length} pages, unsaved text: ${hasUnsavedText()}, protected: ${protectedPdf})`);
   if (protectedPdf)
     return ask("This PDF is protected and can't be converted.", "", [["ok", "OK", true]]);
   if (!(await bridge.word_available()))
     return ask("Microsoft Word is required", "Converting to Word uses Microsoft Word, which wasn't found on this PC.", [["ok", "OK", true]]);
-  if (await looksScanned() && await ask("This PDF looks like scanned images",
+  const scanned = await looksScanned();
+  if (scanned) logLine("info", "To Word: the PDF looks scanned");
+  if (scanned && await ask("This PDF looks like scanned images",
       "The Word file may contain pictures instead of editable text. Continue?",
       [["go", "Continue", true], ["cancel", "Cancel"]]) !== "go") return;
   // Unsaved added text goes into a temporary copy, so the Word file matches the screen.
@@ -1368,7 +1384,11 @@ async function exportWord() {
   do { await sleep(400); st = await bridge.word_export_status(); } while (st.state === "running");
   if (!cancelled) closeModal("done");
   if (st.state === "cancelled" || cancelled) { $("toast").className = ""; return; }
-  if (st.state === "error") return ask(st.message || "Word couldn't convert this PDF.", "", [["ok", "OK", true]], st.details);
+  if (st.state === "error") {
+    const choice = await ask(st.message || "Word couldn't convert this PDF.", "", [["ok", "OK", true], ["log", "Show log file"]], st.details);
+    if (choice === "log") showLog();
+    return;
+  }
   const choice = await ask("Export complete", `Saved as "${st.name}".`,
     [["open", "Open in Word", true], ["folder", "Show in folder"], ["close", "Close"]]);
   if (choice === "open") bridge.open_path(st.path);
@@ -1376,10 +1396,22 @@ async function exportWord() {
 }
 $("wordBtn").onclick = () => exportWord().catch(e => toast("Couldn't export: " + e.message, true));
 
+// β: shows the log file in Explorer / Finder, to send with beta feedback.
+async function showLog() {
+  const res = await window.pywebview.api.show_log();
+  if (res.error) return toast(res.error, true);
+  toast("The log file is selected in the folder that opened. Send it along with your feedback.");
+}
+$("logBtn").onclick = () => showLog().catch(e => toast("Couldn't show the log: " + e.message, true));
+
 function desktopReady() {
   start();
   // Export to Word is Windows only: the button isn't there on a Mac.
-  window.pywebview.api.info().then(i => { $("wordBtn").hidden = i.platform !== "win32"; });
+  window.pywebview.api.info().then(i => {
+    $("wordBtn").hidden = i.platform !== "win32";
+    $("logBtn").hidden = !i.beta;
+    logLine("info", `Window ready (${navigator.userAgent})`);
+  });
   $("updateBtn").hidden = false;
   setTimeout(() => checkForUpdate(false).catch(() => {}), 1500);
 }
