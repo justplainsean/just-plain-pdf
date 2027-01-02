@@ -3,7 +3,7 @@
 What changed in each version of Just Plain PDF. The newest version is at the top.
 Changes waiting to be published go under the version in `version.py`, marked *not yet published*.
 
-## 0.15a.3 beta — not yet published
+## 0.15a.3 beta — 2027-01-02
 
 - **A log file for beta feedback.** The beta writes what it does, and any errors, to a log file on your PC: each step of an export to Word (including Word's own error messages), opening and saving, update checks, and crashes. Nothing is sent anywhere; it stays on your PC until you choose to send it. The log lists the names and folders of the PDFs you open and save, never what's in them.
   - The new **β** button at the right of the toolbar opens the folder with the log file selected, ready to attach to an email. A failed export to Word also has a **Show log file** button.
